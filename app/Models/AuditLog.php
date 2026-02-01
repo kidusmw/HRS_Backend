@@ -41,4 +41,3 @@ class AuditLog extends Model
         return $this->belongsTo(Hotel::class);
     }
 }
-
