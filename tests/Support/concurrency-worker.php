@@ -1,0 +1,120 @@
+<?php
+
+// Test-only subprocess: never invoked by production code.
+use App\Actions\Payments\Chapa\HandleChapaWebhookAction;
+use App\Actions\Payments\Chapa\RefundChapaPaymentAction;
+use App\DTO\Payments\Chapa\RefundChapaPaymentRequestDto;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+
+require __DIR__.'/../../vendor/autoload.php';
+$app = require __DIR__.'/../../bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+if (getenv('HRS_CONCURRENCY_TESTS') !== '1' || ! $app->environment('testing')
+    || config('database.default') !== 'mysql'
+    || config('database.connections.mysql.database') !== 'hrs_ci'
+    || config('database.connections.mysql.host') !== '127.0.0.1'
+    || config('database.connections.mysql.url')) {
+    throw new RuntimeException('Refusing to run outside isolated MySQL CI.');
+}
+
+$input = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+$dir = $input['dir'];
+$id = $input['worker'];
+$peer = $id === 'a' ? 'b' : 'a';
+
+function awaitMarker(string $path, float $seconds): bool
+{
+    $deadline = microtime(true) + $seconds;
+    do {
+        clearstatcache(true, $path);
+        if (is_file($path)) {
+            return true;
+        }
+        usleep(10000);
+    } while (microtime(true) < $deadline);
+
+    return false;
+}
+
+// A bounded race rendezvous, not a mandatory two-party lock: a serialized
+// implementation can legitimately stop its second worker from reaching here.
+$atRacePoint = function () use ($dir, $id, $peer): void {
+    if (is_file("$dir/$id.race")) {
+        return;
+    }
+    touch("$dir/$id.race");
+    awaitMarker("$dir/$peer.race", 3.0);
+};
+
+config([
+    'services.chapa.base_url' => 'https://gateway.example.test/v1',
+    'services.chapa.secret_key' => 'fake-concurrency-key',
+    'services.chapa.webhook_secret' => 'fake-concurrency-secret',
+]);
+Http::preventStrayRequests();
+Http::fake([
+    'https://gateway.example.test/v1/transaction/verify/*' => function () use ($dir, $id, $input, $atRacePoint) {
+        file_put_contents("$dir/$id.verify", "verify\n", FILE_APPEND | LOCK_EX);
+        if ($input['barrier'] === 'verify') {
+            $atRacePoint();
+        }
+        return Http::response(['data' => ['status' => 'success', 'amount' => 200, 'currency' => 'ETB']]);
+    },
+    'https://gateway.example.test/v1/transaction/refund' => function () use ($dir, $id, $atRacePoint) {
+        file_put_contents("$dir/$id.refund", "refund\n", FILE_APPEND | LOCK_EX);
+        $atRacePoint();
+        return Http::response(['data' => ['status' => 'refunded']]);
+    },
+]);
+
+if ($input['barrier'] === 'overlap') {
+    DB::listen(function ($query) use ($atRacePoint) {
+        $sql = strtolower($query->sql);
+        if (str_contains($sql, 'select exists') && str_contains($sql, 'reservations')
+            && str_contains($sql, 'room_id') && str_contains($sql, 'check_in')
+            && str_contains($sql, 'check_out')) {
+            $atRacePoint();
+        }
+    });
+}
+
+// Record distinct physical sessions before releasing either request.
+$connection = (int) DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
+touch("$dir/$id.ready");
+if (! awaitMarker("$dir/$peer.ready", 12.0)) {
+    throw new RuntimeException('Peer failed to reach start barrier.');
+}
+
+$result = ['connection' => $connection, 'kind' => $input['kind']];
+try {
+    if ($input['kind'] === 'walkin') {
+        $request = Request::create('/api/receptionist/reservations', 'POST', [], [], [], [
+            'HTTP_ACCEPT' => 'application/json',
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$input['token'],
+        ], json_encode($input['payload'], JSON_THROW_ON_ERROR));
+        $kernel = $app->make(HttpKernel::class);
+        $response = $kernel->handle($request);
+        $result['status'] = $response->getStatusCode();
+        $kernel->terminate($request, $response);
+    } elseif ($input['kind'] === 'webhook') {
+        $event = ['tx_ref' => $input['ref']];
+        $body = json_encode($event, JSON_THROW_ON_ERROR);
+        $app->make(HandleChapaWebhookAction::class)->execute($event, [hash_hmac('sha256', $body, 'fake-concurrency-secret')], $body);
+        $result['status'] = 200;
+    } elseif ($input['kind'] === 'refund') {
+        $app->make(RefundChapaPaymentAction::class)->execute(new RefundChapaPaymentRequestDto($input['payment'], 'Concurrent test'));
+        $result['status'] = 200;
+    } else {
+        throw new RuntimeException('Unknown worker kind.');
+    }
+} catch (Throwable $e) {
+    $result['error'] = $e::class;
+    $result['message'] = $e->getMessage();
+}
+echo json_encode($result, JSON_THROW_ON_ERROR);

@@ -23,6 +23,9 @@ jobs:
       matrix:
         database: [sqlite, mysql]
         suite: [baseline, regression]
+        include:
+          - database: mysql
+            suite: concurrency
     services:
       mysql:
         image: mysql:8.0
@@ -39,6 +42,7 @@ jobs:
           --health-timeout=5s
           --health-retries=12
     env:
+      HRS_CONCURRENCY_TESTS: ${{ matrix.suite == 'concurrency' && '1' || '0' }}
       APP_ENV: testing
       APP_DEBUG: "false"
       APP_URL: http://localhost
@@ -95,3 +99,6 @@ jobs:
       - name: Run known-defect regressions (failures are visible)
         if: matrix.suite == 'regression'
         run: vendor/bin/pest tests/Regression --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+      - name: Run independent-process MySQL concurrency regressions
+        if: matrix.suite == 'concurrency'
+        run: vendor/bin/pest tests/Concurrency --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
