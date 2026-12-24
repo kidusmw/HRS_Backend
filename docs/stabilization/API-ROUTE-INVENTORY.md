@@ -1,14 +1,14 @@
 # API route-to-test inventory
 
-Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 96 have a candidate mapping from the existing test audit and reviewed tests; 16 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
+Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 112 have a candidate mapping from the existing test audit and reviewed tests; 0 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
 
 | Method | Route | Candidate test file(s) / gap |
 |---|---|---|
 | POST | `/api/register` | Feature/Auth/RegisterTest.php |
 | POST | `/api/login` | Feature/Auth/LoginTest.php; RoleAccessTest.php |
-| GET | `/api/auth/google/redirect` | Unmapped — inspect/add coverage |
+| GET | `/api/auth/google/redirect` | Feature/Auth/GoogleRedirectTest.php (runtime pending) |
 | GET | `/api/auth/google/callback` | Feature/Auth/GoogleAuthenticationTest.php; Regression/OAuthSecurityDefectsTest.php |
-| GET | `/api/system/settings` | Unmapped — inspect/add coverage |
+| GET | `/api/system/settings` | Feature/SuperAdmin/SettingsOperationsTest.php (runtime pending) |
 | GET | `/api/email/verify/{id}/{hash}` | Feature/Auth/AccountRecoveryTest.php (runtime pending) |
 | POST | `/api/password/forgot` | Feature/Auth/AccountRecoveryTest.php (runtime pending) |
 | POST | `/api/password/reset` | Feature/Auth/AccountRecoveryTest.php (runtime pending) |
@@ -92,30 +92,30 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/super_admin/dashboard/metrics` | Feature/SuperAdmin/DashboardTest.php |
 | GET | `/api/super_admin/users` | Feature/SuperAdmin/UserControllerTest.php |
 | POST | `/api/super_admin/users` | Feature/SuperAdmin/UserControllerTest.php |
-| GET | `/api/super_admin/users/{id}` | Unmapped — inspect/add coverage |
+| GET | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php (runtime pending) |
 | PUT | `/api/super_admin/users/{id}` | Feature/SuperAdmin/UserControllerTest.php |
 | PATCH | `/api/super_admin/users/{id}/activate` | Feature/SuperAdmin/UserControllerTest.php |
 | PATCH | `/api/super_admin/users/{id}/deactivate` | Feature/SuperAdmin/UserControllerTest.php |
 | POST | `/api/super_admin/users/{id}/reset-password` | Feature/SuperAdmin/UserControllerTest.php |
-| DELETE | `/api/super_admin/users/{id}` | Unmapped — inspect/add coverage |
+| DELETE | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php (runtime pending) |
 | GET | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php |
 | POST | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php |
-| GET | `/api/super_admin/hotels/{id}` | Unmapped — inspect/add coverage |
+| GET | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php (runtime pending) |
 | PUT | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Regression/KnownDataIntegrityDefectsTest.php (delete) |
 | DELETE | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Regression/KnownDataIntegrityDefectsTest.php (delete) |
-| GET | `/api/super_admin/logs` | Unmapped — inspect/add coverage |
-| GET | `/api/super_admin/logs/{id}` | Unmapped — inspect/add coverage |
+| GET | `/api/super_admin/logs` | Feature/SuperAdmin/AdministrativeOperationsTest.php (runtime pending) |
+| GET | `/api/super_admin/logs/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php (runtime pending) |
 | POST | `/api/super_admin/backups/full` | Feature/SuperAdmin/BackupAuthorizationTest.php (denial) |
-| POST | `/api/super_admin/backups/hotel/{hotelId}` | Unmapped — inspect/add coverage |
+| POST | `/api/super_admin/backups/hotel/{hotelId}` | Feature/SuperAdmin/AdministrativeOperationsTest.php (runtime pending) |
 | GET | `/api/super_admin/backups` | Feature/SuperAdmin/BackupAuthorizationTest.php (denial) |
-| GET | `/api/super_admin/backups/{id}/download` | Unmapped — inspect/add coverage |
-| GET | `/api/super_admin/settings/system` | Unmapped — inspect/add coverage |
-| PUT | `/api/super_admin/settings/system` | Unmapped — inspect/add coverage |
-| POST | `/api/super_admin/settings/system` | Unmapped — inspect/add coverage |
-| GET | `/api/super_admin/settings/hotel/{hotelId}` | Unmapped — inspect/add coverage |
-| PUT | `/api/super_admin/settings/hotel/{hotelId}` | Unmapped — inspect/add coverage |
-| GET | `/api/super_admin/notifications` | Unmapped — inspect/add coverage |
-| PATCH | `/api/super_admin/notifications/{id}/read` | Unmapped — inspect/add coverage |
+| GET | `/api/super_admin/backups/{id}/download` | Feature/SuperAdmin/AdministrativeOperationsTest.php (runtime pending) |
+| GET | `/api/super_admin/settings/system` | Feature/SuperAdmin/SettingsOperationsTest.php (runtime pending) |
+| PUT | `/api/super_admin/settings/system` | Feature/SuperAdmin/SettingsOperationsTest.php (runtime pending) |
+| POST | `/api/super_admin/settings/system` | Feature/SuperAdmin/SettingsOperationsTest.php (runtime pending) |
+| GET | `/api/super_admin/settings/hotel/{hotelId}` | Feature/SuperAdmin/SettingsOperationsTest.php (runtime pending) |
+| PUT | `/api/super_admin/settings/hotel/{hotelId}` | Feature/SuperAdmin/SettingsOperationsTest.php (runtime pending) |
+| GET | `/api/super_admin/notifications` | Feature/SuperAdmin/AdministrativeOperationsTest.php (runtime pending) |
+| PATCH | `/api/super_admin/notifications/{id}/read` | Feature/SuperAdmin/AdministrativeOperationsTest.php (runtime pending) |
 
 Priority for unmapped routes: auth/email verification/password reset/logout, public payment verify and calendar, manager overrides and attendance, tenant-scoped settings/logs/images/notifications, customer reviews, and remaining role endpoints. Require positive and negative controls, persistence and tenant checks where applicable. Avoid real providers or production data.
 
@@ -128,3 +128,5 @@ Run 51598498250 verified 165 baseline cases per database, 814 assertions, 13 ord
 Run 51599923482 verified 183 baseline cases/901 assertions per engine, 13 regression failures per engine, four concurrency failures, restore and targeted mutation. Ten additional mappings pending CI.
 
 Run 51600918781 verified 197 baseline cases/981 assertions per engine, 15 regression failures per engine, four concurrency failures, restore and targeted mutation. Fifteen additional mappings pending CI.
+
+All declared routes now have candidate mappings; latest 16 await execution. This does not establish measured coverage, test adequacy or complete route-list verification. Earlier full backup mapping is denial only; real archive generation and recovery still outstanding.

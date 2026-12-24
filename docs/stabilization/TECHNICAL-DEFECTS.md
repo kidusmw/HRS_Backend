@@ -18,3 +18,15 @@ Baseline `956bef751c6c697a23d44701b0b6945da0299680`. Verify each finding with mi
 | T12 | Medium | [Admin UserController::update](https://github.com/kidusmw/HRS_Backend/blob/956bef751c6c697a23d44701b0b6945da0299680/app/Http/Controllers/Api/Admin/UserController.php) validates supervisor role only at assignment; demoting/deleting manager may invalidate existing receptionist supervisor. | Confirm intended lifecycle; prevent stale/non-manager/cross-hotel supervisor; test demotion/deletion/reassignment. |
 
 These are not runtime-confirmed exploits or an exhaustive security review. Keep provider calls mocked and test data synthetic.
+
+## Subsequent findings (open)
+
+| ID | Priority proposed | Evidence | Acceptance |
+|---|---|---|---|
+| T13 | High | BackupIntegrityDefectsTest: failed backup command can report a stale archive as successful. Run 51593687209 onward. | Command success and newly created artifact required; failed run cannot report success. |
+| T14 | High | ManagerAndSettingsDefectsTest: omitted online booking flag becomes false; run 51600918781, both engines. Email assertion not reached. | Partial update preserves all omitted flags; independent tests per field. |
+| T15 | High | ManagerAndSettingsDefectsTest: injected override record insert failure returns HTTP 500 but cancellation persists; run 51600918781. | Reservation transition and required audit writes atomic; verify inventory/state policy separately. |
+| T16 | High | MediaIntegrityDefectsTest: surviving path reused after deletion for hotel and room images; run 51602176188. Content overwrite/deletion not separately demonstrated. | Unique storage keys, existing bytes unchanged, safe cleanup on failures and deletion. |
+| T17 | Medium (provisional) | SettingsController::updateSystem stores replacement then deletes old path even if identical. SystemLogoDefectTest pending. | Replacement retains valid stored bytes; no referenced object removed. |
+
+Runtime evidence uses synthetic fixtures. Priority proposals require independent review. T13–T16 confirmed as described, not fixed. T17 remains candidate.

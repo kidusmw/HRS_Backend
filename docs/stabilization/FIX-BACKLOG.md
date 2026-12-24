@@ -17,3 +17,7 @@ Every fix: reproduce in failing test; make smallest PHP change; demonstrate pass
 Audit coverage: all baseline test files and selected auth, admin, superadmin, availability, reservation, payment, factory, migration and reporting source. Remaining controllers/services, policies, seeders, requests, resources, config, backup/notification flows and full migration chains still require inspection. A recursive file inventory is not equivalent to full source review.
 
 References: [Test audit](TEST-AUDIT.md), [Code slop](CODE-SLOP.md), [Business defects](BUSINESS-DEFECTS.md), [Technical defects](TECHNICAL-DEFECTS.md).
+
+## Follow-up sequencing (proposed)
+
+Add T15 to batch 3 (transactional reservation changes), T13 to batch 4 (backup integrity), T14/T16/T17 to batch 4 (settings/media data integrity). Keep all open. T17 pending CI; severity and ordering are provisional. Original batches and acceptance criteria remain authoritative until independently reviewed. Do not confuse 21 reproduced scenarios with 21 distinct defects.
