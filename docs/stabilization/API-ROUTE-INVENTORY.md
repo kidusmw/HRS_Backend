@@ -1,6 +1,6 @@
 # API route-to-test inventory
 
-Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 71 have a candidate mapping from the existing test audit and reviewed tests; 41 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
+Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 81 have a candidate mapping from the existing test audit and reviewed tests; 31 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
 
 | Method | Route | Candidate test file(s) / gap |
 |---|---|---|
@@ -57,24 +57,24 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | POST | `/api/admin/room-images` | Unmapped — inspect/add coverage |
 | PUT | `/api/admin/room-images/{id}` | Unmapped — inspect/add coverage |
 | DELETE | `/api/admin/room-images/{id}` | Unmapped — inspect/add coverage |
-| GET | `/api/admin/settings` | Unmapped — inspect/add coverage |
-| PUT | `/api/admin/settings` | Unmapped — inspect/add coverage |
+| GET | `/api/admin/settings` | Feature/Admin/HotelSettingsTest.php (runtime pending) |
+| PUT | `/api/admin/settings` | Feature/Admin/HotelSettingsTest.php; Regression/ManagerAndSettingsDefectsTest.php (runtime pending) |
 | GET | `/api/admin/hotel-logo` | Unmapped — inspect/add coverage |
 | POST | `/api/admin/hotel-logo` | Unmapped — inspect/add coverage |
-| GET | `/api/admin/notifications` | Unmapped — inspect/add coverage |
-| PATCH | `/api/admin/notifications/{id}/read` | Unmapped — inspect/add coverage |
+| GET | `/api/admin/notifications` | Feature/Admin/NotificationIsolationTest.php (runtime pending) |
+| PATCH | `/api/admin/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php (runtime pending) |
 | GET | `/api/manager/dashboard` | Unmapped — inspect/add coverage |
 | GET | `/api/manager/employees` | Feature/Manager/HotelOperationsTest.php (runtime pending) |
-| GET | `/api/manager/attendance` | Unmapped — inspect/add coverage |
-| POST | `/api/manager/attendance` | Unmapped — inspect/add coverage |
-| GET | `/api/manager/overrides` | Unmapped — inspect/add coverage |
-| POST | `/api/manager/overrides` | Unmapped — inspect/add coverage |
+| GET | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php (runtime pending) |
+| POST | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php (runtime pending) |
+| GET | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php (runtime pending) |
+| POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Regression/ManagerAndSettingsDefectsTest.php (runtime pending) |
 | GET | `/api/manager/alerts` | Unmapped — inspect/add coverage |
 | GET | `/api/manager/bookings` | Feature/Manager/HotelOperationsTest.php (runtime pending) |
 | GET | `/api/manager/reports` | Feature/Reports/HotelReportTest.php |
 | GET | `/api/manager/occupancy` | Feature/Manager/HotelOperationsTest.php (runtime pending) |
-| GET | `/api/manager/notifications` | Unmapped — inspect/add coverage |
-| PATCH | `/api/manager/notifications/{id}/read` | Unmapped — inspect/add coverage |
+| GET | `/api/manager/notifications` | Feature/Admin/NotificationIsolationTest.php (runtime pending) |
+| PATCH | `/api/manager/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php (runtime pending) |
 | GET | `/api/manager/activities` | Unmapped — inspect/add coverage |
 | GET | `/api/receptionist/dashboard` | Unmapped — inspect/add coverage |
 | GET | `/api/receptionist/rooms` | Feature/Receptionist/RoomOperationsTest.php (runtime pending) |
@@ -124,3 +124,5 @@ Follow-up: seven additional mappings above are candidate tests pending runtime v
 Run #7 verified previous auth/payment candidates. Nine new route mappings pending CI. Calendar tests avoid imposing a new adjacent-stay policy (B02 unresolved).
 
 Run 51598498250 verified 165 baseline cases per database, 814 assertions, 13 ordinary regressions per engine, four race cases, logical restore and targeted mutation. Eleven new route mappings pending CI.
+
+Run 51599923482 verified 183 baseline cases/901 assertions per engine, 13 regression failures per engine, four concurrency failures, restore and targeted mutation. Ten additional mappings pending CI.
