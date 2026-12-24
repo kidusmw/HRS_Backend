@@ -5,6 +5,7 @@ on:
     branches:
       - stabilization/cp01-test-and-audit
       - stabilization/cp02-security
+      - 'fix/cp02-*'
   workflow_dispatch:
 
 permissions:
