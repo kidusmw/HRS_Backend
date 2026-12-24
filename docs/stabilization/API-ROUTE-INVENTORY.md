@@ -1,6 +1,6 @@
 # API route-to-test inventory
 
-Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 81 have a candidate mapping from the existing test audit and reviewed tests; 31 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
+Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 96 have a candidate mapping from the existing test audit and reviewed tests; 16 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
 
 | Method | Route | Candidate test file(s) / gap |
 |---|---|---|
@@ -31,7 +31,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/customer/reviews/mine` | Feature/Customer/HotelReviewTest.php (runtime pending) |
 | POST | `/api/customer/reviews` | Feature/Customer/HotelReviewTest.php (runtime pending) |
 | POST | `/api/staff` | Feature/Auth/RoleAccessTest.php |
-| GET | `/api/admin/dashboard/metrics` | Unmapped — inspect/add coverage |
+| GET | `/api/admin/dashboard/metrics` | Feature/Reports/RoleDashboardTest.php (runtime pending) |
 | GET | `/api/admin/users` | Feature/Admin/StaffManagementTest.php (runtime pending) |
 | POST | `/api/admin/users` | Feature/Admin/StaffManagementTest.php (runtime pending) |
 | GET | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign tenant denial) |
@@ -49,34 +49,34 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
 | POST | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
 | GET | `/api/admin/backups/{id}/download` | Feature/Admin/HotelBackupTest.php |
-| GET | `/api/admin/hotel-images` | Unmapped — inspect/add coverage |
-| POST | `/api/admin/hotel-images` | Unmapped — inspect/add coverage |
-| PUT | `/api/admin/hotel-images/{id}` | Unmapped — inspect/add coverage |
-| DELETE | `/api/admin/hotel-images/{id}` | Unmapped — inspect/add coverage |
-| GET | `/api/admin/room-images` | Unmapped — inspect/add coverage |
-| POST | `/api/admin/room-images` | Unmapped — inspect/add coverage |
-| PUT | `/api/admin/room-images/{id}` | Unmapped — inspect/add coverage |
-| DELETE | `/api/admin/room-images/{id}` | Unmapped — inspect/add coverage |
+| GET | `/api/admin/hotel-images` | Feature/Admin/MediaManagementTest.php (runtime pending) |
+| POST | `/api/admin/hotel-images` | Feature/Admin/MediaManagementTest.php (runtime pending) |
+| PUT | `/api/admin/hotel-images/{id}` | Feature/Admin/MediaManagementTest.php (runtime pending) |
+| DELETE | `/api/admin/hotel-images/{id}` | Feature/Admin/MediaManagementTest.php (runtime pending) |
+| GET | `/api/admin/room-images` | Feature/Admin/MediaManagementTest.php (runtime pending) |
+| POST | `/api/admin/room-images` | Feature/Admin/MediaManagementTest.php (runtime pending) |
+| PUT | `/api/admin/room-images/{id}` | Feature/Admin/MediaManagementTest.php (runtime pending) |
+| DELETE | `/api/admin/room-images/{id}` | Feature/Admin/MediaManagementTest.php (runtime pending) |
 | GET | `/api/admin/settings` | Feature/Admin/HotelSettingsTest.php (runtime pending) |
 | PUT | `/api/admin/settings` | Feature/Admin/HotelSettingsTest.php; Regression/ManagerAndSettingsDefectsTest.php (runtime pending) |
-| GET | `/api/admin/hotel-logo` | Unmapped — inspect/add coverage |
-| POST | `/api/admin/hotel-logo` | Unmapped — inspect/add coverage |
+| GET | `/api/admin/hotel-logo` | Feature/Admin/MediaManagementTest.php (runtime pending) |
+| POST | `/api/admin/hotel-logo` | Feature/Admin/MediaManagementTest.php (runtime pending) |
 | GET | `/api/admin/notifications` | Feature/Admin/NotificationIsolationTest.php (runtime pending) |
 | PATCH | `/api/admin/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php (runtime pending) |
-| GET | `/api/manager/dashboard` | Unmapped — inspect/add coverage |
+| GET | `/api/manager/dashboard` | Feature/Reports/RoleDashboardTest.php (runtime pending) |
 | GET | `/api/manager/employees` | Feature/Manager/HotelOperationsTest.php (runtime pending) |
 | GET | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php (runtime pending) |
 | POST | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php (runtime pending) |
 | GET | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php (runtime pending) |
 | POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Regression/ManagerAndSettingsDefectsTest.php (runtime pending) |
-| GET | `/api/manager/alerts` | Unmapped — inspect/add coverage |
+| GET | `/api/manager/alerts` | Feature/Manager/AlertActivityTest.php (runtime pending) |
 | GET | `/api/manager/bookings` | Feature/Manager/HotelOperationsTest.php (runtime pending) |
 | GET | `/api/manager/reports` | Feature/Reports/HotelReportTest.php |
 | GET | `/api/manager/occupancy` | Feature/Manager/HotelOperationsTest.php (runtime pending) |
 | GET | `/api/manager/notifications` | Feature/Admin/NotificationIsolationTest.php (runtime pending) |
 | PATCH | `/api/manager/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php (runtime pending) |
-| GET | `/api/manager/activities` | Unmapped — inspect/add coverage |
-| GET | `/api/receptionist/dashboard` | Unmapped — inspect/add coverage |
+| GET | `/api/manager/activities` | Feature/Manager/AlertActivityTest.php (runtime pending) |
+| GET | `/api/receptionist/dashboard` | Feature/Reports/RoleDashboardTest.php (runtime pending) |
 | GET | `/api/receptionist/rooms` | Feature/Receptionist/RoomOperationsTest.php (runtime pending) |
 | GET | `/api/receptionist/rooms/available` | Feature/Receptionist/RoomOperationsTest.php (runtime pending) |
 | PATCH | `/api/receptionist/rooms/{id}/status` | Feature/Receptionist/RoomOperationsTest.php (runtime pending) |
@@ -126,3 +126,5 @@ Run #7 verified previous auth/payment candidates. Nine new route mappings pendin
 Run 51598498250 verified 165 baseline cases per database, 814 assertions, 13 ordinary regressions per engine, four race cases, logical restore and targeted mutation. Eleven new route mappings pending CI.
 
 Run 51599923482 verified 183 baseline cases/901 assertions per engine, 13 regression failures per engine, four concurrency failures, restore and targeted mutation. Ten additional mappings pending CI.
+
+Run 51600918781 verified 197 baseline cases/981 assertions per engine, 15 regression failures per engine, four concurrency failures, restore and targeted mutation. Fifteen additional mappings pending CI.

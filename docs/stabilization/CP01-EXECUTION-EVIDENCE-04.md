@@ -1,0 +1,5 @@
+# CP01 evidence continuation
+
+Run https://github.com/kidusmw/HRS_Backend/actions/runs/51600918781 at 97117d03bf15f87c124e7c9b8386999e00056ee1: 197 baseline cases and 981 assertions per database; 15 ordinary regressions and four concurrency failures, restore and targeted mutation passed. T14 online booking disablement confirmed; email setting assertion not reached. T15 cancellation persists after injected override insert failure, HTTP 500.
+
+Adds 13 baseline candidates (8 media, 3 dashboards, 2 manager alert/activity) and two regression scenarios for provisional T16: hotel and room media upload paths use existing row count as filename sequence. After deleting an earlier image, upload can reuse the path of a surviving image, risking overwriting its contents and shared file deletion. Tests require distinct paths, no production changes. Fake storage only. Fifteen new endpoint mappings, sixteen remain. Source inspection and runtime evidence are not independent review. No merge or live traffic.
