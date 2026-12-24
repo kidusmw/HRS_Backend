@@ -165,112 +165,115 @@ class UserController extends Controller
      */
     public function update(UpdateUserRequest $request, int $id)
     {
-        $user = User::findOrFail($id);
-        $original = $user->getAttributes();
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $id) {
+            $user = User::findOrFail($id);
+            $original = $user->getAttributes();
 
-        $validated = $request->validated();
+            $validated = $request->validated();
 
-        // Normalize role
-        if (isset($validated['role']) && $validated['role'] === 'super_admin') {
-            $validated['role'] = 'superadmin';
-        }
-        if (isset($validated['role'])) {
-            $validated['role'] = UserRole::from($validated['role']);
-        }
-
-        // Track the old values before updating
-        $oldHotelId = $user->hotel_id;
-        $oldRole = $user->role;
-        
-        // Check if hotel_id is being updated (check request directly, not just validated, since null might not be in validated)
-        $hotelIdChanged = false;
-        $newHotelId = null;
-        if ($request->has('hotel_id')) {
-            $hotelIdChanged = true;
-            $newHotelId = $request->input('hotel_id');
-            // Ensure hotel_id is in validated array for fill()
-            if ($newHotelId === null || $newHotelId === '') {
-                $validated['hotel_id'] = null;
-            } else {
-                $validated['hotel_id'] = (int) $newHotelId;
+            // Normalize role
+            if (isset($validated['role']) && $validated['role'] === 'super_admin') {
+                $validated['role'] = 'superadmin';
             }
-        }
-        
-        // Check if role is being updated
-        // Compare the enum values properly (original might be string, validated is enum after normalization)
-        $roleChanged = false;
-        if (isset($validated['role'])) {
-            $oldRoleValue = $oldRole instanceof \App\Enums\UserRole ? $oldRole->value : $oldRole;
-            $newRoleValue = $validated['role'] instanceof \App\Enums\UserRole ? $validated['role']->value : $validated['role'];
-            $roleChanged = $oldRoleValue !== $newRoleValue;
-        }
-        
-        $changes = array_intersect_key($validated, $original);
-        $user->fill($validated);
-        if (array_key_exists('password', $validated) && $validated['password']) {
-            $user->password = $validated['password'];
-        }
-        $user->save();
-        
-        // If role changed from ADMIN to non-ADMIN, clear primary_admin_id from all hotels
-        if ($roleChanged && $oldRole === \App\Enums\UserRole::ADMIN && $user->role !== \App\Enums\UserRole::ADMIN) {
-            // User is no longer an admin, so they can't be a primary admin
-            $hotelsWithThisAdmin = \App\Models\Hotel::where('primary_admin_id', $user->id)->get();
-            foreach ($hotelsWithThisAdmin as $hotel) {
-                $hotel->primary_admin_id = null;
-                $hotel->save();
+            if (isset($validated['role'])) {
+                $validated['role'] = UserRole::from($validated['role']);
             }
-        }
-        
-        // If user is an admin and hotel_id changed, sync with hotel's primary_admin_id
-        if ($user->role === \App\Enums\UserRole::ADMIN && $hotelIdChanged) {
-            // If user is being unassigned from hotel (hotel_id set to null)
-            // Clear primary_admin_id from ALL hotels where this user is the primary admin
-            if ($newHotelId === null || $newHotelId === '') {
+
+            // Track the old values before updating
+            $oldHotelId = $user->hotel_id;
+            $oldRole = $user->role;
+
+            // Check if hotel_id is being updated (check request directly, not just validated, since null might not be in validated)
+            $hotelIdChanged = false;
+            $newHotelId = null;
+            if ($request->has('hotel_id')) {
+                $hotelIdChanged = true;
+                $newHotelId = $request->input('hotel_id');
+                // Ensure hotel_id is in validated array for fill()
+                if ($newHotelId === null || $newHotelId === '') {
+                    $validated['hotel_id'] = null;
+                } else {
+                    $validated['hotel_id'] = (int) $newHotelId;
+                }
+            }
+
+            // Check if role is being updated
+            // Compare the enum values properly (original might be string, validated is enum after normalization)
+            $roleChanged = false;
+            if (isset($validated['role'])) {
+                $oldRoleValue = $oldRole instanceof \App\Enums\UserRole ? $oldRole->value : $oldRole;
+                $newRoleValue = $validated['role'] instanceof \App\Enums\UserRole ? $validated['role']->value : $validated['role'];
+                $roleChanged = $oldRoleValue !== $newRoleValue;
+            }
+
+            $changes = array_intersect_key($validated, $original);
+            unset($changes['password']);
+            $user->fill($validated);
+            if (array_key_exists('password', $validated) && $validated['password']) {
+                $user->password = $validated['password'];
+            }
+            $user->save();
+
+            // If role changed from ADMIN to non-ADMIN, clear primary_admin_id from all hotels
+            if ($roleChanged && $oldRole === \App\Enums\UserRole::ADMIN && $user->role !== \App\Enums\UserRole::ADMIN) {
+                // User is no longer an admin, so they can't be a primary admin
                 $hotelsWithThisAdmin = \App\Models\Hotel::where('primary_admin_id', $user->id)->get();
                 foreach ($hotelsWithThisAdmin as $hotel) {
                     $hotel->primary_admin_id = null;
                     $hotel->save();
                 }
-            } else {
-                // User is being assigned to a hotel (or reassigned to a different hotel)
-                $newHotelIdInt = (int) $newHotelId;
-                
-                // If user was primary admin of old hotel, unassign them from that hotel
-                if ($oldHotelId && $oldHotelId !== $newHotelIdInt) {
-                    $oldHotel = \App\Models\Hotel::where('primary_admin_id', $user->id)
-                        ->where('id', $oldHotelId)
-                        ->first();
-                    if ($oldHotel) {
-                        $oldHotel->primary_admin_id = null;
-                        $oldHotel->save();
+            }
+
+            // If user is an admin and hotel_id changed, sync with hotel's primary_admin_id
+            if ($user->role === \App\Enums\UserRole::ADMIN && $hotelIdChanged) {
+                // If user is being unassigned from hotel (hotel_id set to null)
+                // Clear primary_admin_id from ALL hotels where this user is the primary admin
+                if ($newHotelId === null || $newHotelId === '') {
+                    $hotelsWithThisAdmin = \App\Models\Hotel::where('primary_admin_id', $user->id)->get();
+                    foreach ($hotelsWithThisAdmin as $hotel) {
+                        $hotel->primary_admin_id = null;
+                        $hotel->save();
+                    }
+                } else {
+                    // User is being assigned to a hotel (or reassigned to a different hotel)
+                    $newHotelIdInt = (int) $newHotelId;
+
+                    // If user was primary admin of old hotel, unassign them from that hotel
+                    if ($oldHotelId && $oldHotelId !== $newHotelIdInt) {
+                        $oldHotel = \App\Models\Hotel::where('primary_admin_id', $user->id)
+                            ->where('id', $oldHotelId)
+                            ->first();
+                        if ($oldHotel) {
+                            $oldHotel->primary_admin_id = null;
+                            $oldHotel->save();
+                        }
+                    }
+
+                    // If user is assigned to a new hotel, make them the primary admin if no primary admin exists
+                    $newHotel = \App\Models\Hotel::find($newHotelIdInt);
+                    if ($newHotel && !$newHotel->primary_admin_id) {
+                        $newHotel->primary_admin_id = $user->id;
+                        $newHotel->save();
                     }
                 }
-                
-                // If user is assigned to a new hotel, make them the primary admin if no primary admin exists
-                $newHotel = \App\Models\Hotel::find($newHotelIdInt);
-                if ($newHotel && !$newHotel->primary_admin_id) {
-                    $newHotel->primary_admin_id = $user->id;
-                    $newHotel->save();
+            }
+
+            // If role changed to ADMIN and user has a hotel, sync with hotel's primary_admin_id
+            if ($roleChanged && $oldRole !== \App\Enums\UserRole::ADMIN && $user->role === \App\Enums\UserRole::ADMIN && $user->hotel_id) {
+                // User just became an admin and has a hotel assignment
+                $hotel = \App\Models\Hotel::find($user->hotel_id);
+                if ($hotel && !$hotel->primary_admin_id) {
+                    // If hotel has no primary admin, make this user the primary admin
+                    $hotel->primary_admin_id = $user->id;
+                    $hotel->save();
                 }
             }
-        }
-        
-        // If role changed to ADMIN and user has a hotel, sync with hotel's primary_admin_id
-        if ($roleChanged && $oldRole !== \App\Enums\UserRole::ADMIN && $user->role === \App\Enums\UserRole::ADMIN && $user->hotel_id) {
-            // User just became an admin and has a hotel assignment
-            $hotel = \App\Models\Hotel::find($user->hotel_id);
-            if ($hotel && !$hotel->primary_admin_id) {
-                // If hotel has no primary admin, make this user the primary admin
-                $hotel->primary_admin_id = $user->id;
-                $hotel->save();
-            }
-        }
-        $user->load('hotel');
+            $user->load('hotel');
 
-        AuditLogger::logUserUpdated($user, $changes, auth()->user());
+            AuditLogger::logUserUpdated($user, $changes, auth()->user());
 
-        return new UserResource($user);
+            return new UserResource($user);
+        });
     }
 
     /**
