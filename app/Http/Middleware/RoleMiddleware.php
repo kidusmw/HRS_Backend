@@ -2,82 +2,66 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\UserRole;
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 use Laravel\Sanctum\PersonalAccessToken;
+use Symfony\Component\HttpFoundation\Response;
 
 class RoleMiddleware
 {
-    /**
-     * Handle an incoming request.
-     *
-     * This middleware validates the authenticated user's current role from the database
-     * and the account state (active and email verified) before allowing access.
-     * It does not trust token abilities alone and fails closed on any uncertainty.
-     */
     public function handle(Request $request, Closure $next, ...$allowedRoles): Response
     {
+        // auth:sanctum is the only authority for the authenticated principal.
         $user = $request->user();
 
-        // If a Bearer token is explicitly provided, prefer validating using that token
-        // to avoid test harness/session-based identities (e.g., actingAs) taking precedence.
-        $authHeader = $request->header('Authorization');
-        if (is_string($authHeader) && str_starts_with($authHeader, 'Bearer ')) {
-            $plainTextToken = substr($authHeader, 7);
-            $accessToken = $plainTextToken !== '' ? PersonalAccessToken::findToken($plainTextToken) : null;
-            if (!$accessToken) {
-                return response()->json(['message' => 'Unauthenticated'], 401);
-            }
-            $user = $accessToken->tokenable;
-        }
-
-        // Fail closed if not authenticated
-        if (!$user) {
+        if (! $user instanceof User) {
             return response()->json(['message' => 'Unauthenticated'], 401);
         }
 
-        // Enforce account state from DB (defense-in-depth)
-        if (!$user->active) {
+        // Sanctum can prefer a session over a supplied bearer token. Reject
+        // credentials that were not used to authenticate this request; never
+        // resolve a second principal or bypass Sanctum's token validity checks.
+        if ($request->headers->has('Authorization')) {
+            $bearer = $request->bearerToken();
+            $token = $user->currentAccessToken();
+
+            if (! is_string($bearer) || $bearer === '' || ! $token instanceof PersonalAccessToken) {
+                return response()->json(['message' => 'Unauthenticated'], 401);
+            }
+
+            $secret = $bearer;
+            if (str_contains($bearer, '|')) {
+                [$id, $secret] = explode('|', $bearer, 2);
+                if ($id !== (string) $token->getKey()) {
+                    return response()->json(['message' => 'Unauthenticated'], 401);
+                }
+            }
+
+            if (! hash_equals((string) $token->token, hash('sha256', $secret))) {
+                return response()->json(['message' => 'Unauthenticated'], 401);
+            }
+        }
+
+        if (! $user->active) {
             return response()->json(['message' => 'User account is inactive'], 403);
         }
 
-        // Require verified email if your app uses verification
-        // We intentionally check the timestamp directly to avoid coupling to UI flow
-        if (method_exists($user, 'hasVerifiedEmail')) {
-            if (!$user->hasVerifiedEmail()) {
-                return response()->json(['message' => 'Email not verified'], 403);
-            }
-        } else {
-            if (is_null($user->email_verified_at)) {
-                return response()->json(['message' => 'Email not verified'], 403);
-            }
+        if (is_null($user->email_verified_at)) {
+            return response()->json(['message' => 'Email not verified'], 403);
         }
 
-        // Normalize allowed roles to lowercase strings
-        $normalizedAllowed = array_map(static function ($role) {
-            return strtolower((string) $role);
-        }, $allowedRoles);
+        $normalizedAllowed = array_map(static fn ($role) => strtolower((string) $role), $allowedRoles);
 
-        // Resolve current role name from enum or string and normalize
-        $currentRoleName = null;
         try {
-            if (is_object($user->role) && property_exists($user->role, 'name')) {
-                $currentRoleName = strtolower($user->role->name);
-            } else {
-                $currentRoleName = strtolower((string) $user->role);
+            $role = $user->role;
+            if (! $role instanceof UserRole || ! in_array($role->value, $normalizedAllowed, true)) {
+                return response()->json(['message' => 'Forbidden'], 403);
             }
         } catch (\Throwable $e) {
-            // Fail closed on any uncertainty resolving role
             return response()->json(['message' => 'Authorization failed'], 403);
         }
-
-        if (!in_array($currentRoleName, $normalizedAllowed, true)) {
-            return response()->json(['message' => 'Forbidden'], 403);
-        }
-
-        // Authorization is enforced by DB-backed role only for these routes.
-        // Do not rely on token abilities for allow decisions to avoid false positives.
 
         return $next($request);
     }
