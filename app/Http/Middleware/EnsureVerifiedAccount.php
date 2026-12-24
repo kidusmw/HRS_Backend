@@ -2,46 +2,20 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\User;
+use App\Support\AuthenticatedCredential;
 use Closure;
 use Illuminate\Http\Request;
-use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnsureVerifiedAccount
 {
     public function handle(Request $request, Closure $next): Response
     {
-        // auth:sanctum is the only authority for the authenticated principal.
-        $user = $request->user();
-
-        if (! $user instanceof User) {
+        if (! AuthenticatedCredential::matches($request)) {
             return response()->json(['message' => 'Unauthenticated'], 401);
         }
 
-        // Sanctum can prefer a session over a supplied bearer token. Reject
-        // credentials that were not used to authenticate this request; never
-        // resolve a second principal or bypass Sanctum's token validity checks.
-        if ($request->headers->has('Authorization')) {
-            $bearer = $request->bearerToken();
-            $token = $user->currentAccessToken();
-
-            if (! is_string($bearer) || $bearer === '' || ! $token instanceof PersonalAccessToken) {
-                return response()->json(['message' => 'Unauthenticated'], 401);
-            }
-
-            $secret = $bearer;
-            if (str_contains($bearer, '|')) {
-                [$id, $secret] = explode('|', $bearer, 2);
-                if ($id !== (string) $token->getKey()) {
-                    return response()->json(['message' => 'Unauthenticated'], 401);
-                }
-            }
-
-            if (! hash_equals((string) $token->token, hash('sha256', $secret))) {
-                return response()->json(['message' => 'Unauthenticated'], 401);
-            }
-        }
+        $user = $request->user();
 
         if (! $user->active) {
             return response()->json(['message' => 'User account is inactive'], 403);

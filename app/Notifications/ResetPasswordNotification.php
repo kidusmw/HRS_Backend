@@ -33,7 +33,7 @@ class ResetPasswordNotification extends BaseResetPasswordNotification
      */
     protected function resetUrl($notifiable)
     {
-        $frontend = rtrim(env('FRONTEND_BASE_URL', 'http://localhost:5173'), '/');
+        $frontend = rtrim(config('app.frontend_base_url'), '/');
         
         return $frontend . '/reset-password?' . http_build_query([
             'token' => $this->token,
