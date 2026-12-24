@@ -26,6 +26,10 @@ jobs:
         include:
           - database: mysql
             suite: concurrency
+          - database: mysql
+            suite: restore
+          - database: sqlite
+            suite: mutation
     services:
       mysql:
         image: mysql:8.0
@@ -102,3 +106,12 @@ jobs:
       - name: Run independent-process MySQL concurrency regressions
         if: matrix.suite == 'concurrency'
         run: vendor/bin/pest tests/Concurrency --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+      - name: Rehearse disposable MySQL dump and restore
+        if: matrix.suite == 'restore'
+        env:
+          HRS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          HRS_RESTORE_CI: "1"
+        run: bash tests/Support/mysql-restore-rehearsal.sh
+      - name: Check targeted mutation sensitivity
+        if: matrix.suite == 'mutation'
+        run: bash tests/Support/mutation-smoke.sh

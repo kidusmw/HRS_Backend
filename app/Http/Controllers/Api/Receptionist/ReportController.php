@@ -59,7 +59,8 @@ class ReportController extends Controller
         // Includes both regular bookings and walk-in bookings
         $arrivals = Reservation::with(['room', 'user'])
             ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
-            ->whereBetween('check_in', [$startDateStr, $endDateStr])
+            ->whereDate('check_in', '>=', $startDateStr)
+            ->whereDate('check_in', '<=', $endDateStr)
             ->whereIn('status', ['pending', 'confirmed', 'checked_in', 'checked_out'])
             ->orderBy('check_in')
             ->get();
@@ -68,7 +69,8 @@ class ReportController extends Controller
         // Includes both regular bookings and walk-in bookings
         $departures = Reservation::with(['room', 'user'])
             ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
-            ->whereBetween('check_out', [$startDateStr, $endDateStr])
+            ->whereDate('check_out', '>=', $startDateStr)
+            ->whereDate('check_out', '<=', $endDateStr)
             ->where('status', 'checked_out')
             ->orderBy('check_out')
             ->get();
