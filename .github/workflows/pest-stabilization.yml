@@ -48,6 +48,8 @@ jobs:
       DB_PORT: "3306"
       DB_USERNAME: hrs_ci
       DB_PASSWORD: ci-only-password
+      # Override the production Aiven CA path only for the disposable CI service.
+      MYSQL_ATTR_SSL_CA: ""
       CACHE_STORE: array
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
