@@ -82,3 +82,17 @@ it('T07 permits an unverified account to revoke its own legacy token', function 
     $this->withToken($token)->postJson('/api/logout')->assertOk();
     expect(PersonalAccessToken::findToken($token))->toBeNull();
 });
+
+it('T07 rejects a valid password-change payload before mutating an inactive or unverified account', function (array $state) {
+    $user = User::factory()->create(array_replace(['password' => 'password123'], $state));
+    $token = $user->createToken('legacy')->plainTextToken;
+    $before = $user->fresh()->getRawOriginal();
+
+    $this->withToken($token)->putJson('/api/profile/password', [
+        'currentPassword' => 'password123',
+        'newPassword' => 'new-password-123',
+        'confirmPassword' => 'new-password-123',
+    ])->assertForbidden();
+
+    expect($user->fresh()->getRawOriginal())->toBe($before);
+})->with([[['active' => false]], [['email_verified_at' => null]]]);

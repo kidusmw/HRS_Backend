@@ -95,9 +95,9 @@ Route::prefix('customer')->group(function () {
 Route::post('/webhooks/chapa', [ChapaWebhookController::class, 'handle'])->name('api.webhooks.chapa');
 Route::get('/payments/chapa/verify', [CustomerChapaPaymentController::class, 'verify'])->name('api.payments.chapa.callback');
 
-Route::middleware('auth:sanctum')->group(function () {
-    Route::post('/logout', [LogoutController::class, 'logout']);
+Route::post('/logout', [LogoutController::class, 'logout'])->middleware('auth:sanctum');
 
+Route::middleware(['auth:sanctum', 'account.verified'])->group(function () {
     // Authenticated user profile
     Route::get('/profile', [ProfileController::class, 'show']);
     Route::put('/profile', [ProfileController::class, 'update']);
