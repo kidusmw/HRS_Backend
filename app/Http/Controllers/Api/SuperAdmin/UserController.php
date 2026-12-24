@@ -297,18 +297,20 @@ class UserController extends Controller
      */
     public function activate(int $id)
     {
-        $user = User::findOrFail($id);
-        $user->active = true;
-        $user->save();
+        return DB::transaction(function () use ($id) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $user->active = true;
+            $user->save();
 
-        // Log the activation
-        AuditLogger::log('User Activated', auth()->user(), $user->hotel_id, [
-            'user_id' => $user->id,
-            'user_name' => $user->name,
-            'user_email' => $user->email,
-        ]);
+            // Log the activation
+            AuditLogger::log('User Activated', auth()->user(), $user->hotel_id, [
+                'user_id' => $user->id,
+                'user_name' => $user->name,
+                'user_email' => $user->email,
+            ]);
 
-        return response()->json(['message' => 'User activated']);
+            return response()->json(['message' => 'User activated']);
+        });
     }
 
     /**
@@ -321,18 +323,20 @@ class UserController extends Controller
      */
     public function deactivate(int $id)
     {
-        $user = User::findOrFail($id);
-        $user->active = false;
-        $user->save();
+        return DB::transaction(function () use ($id) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $user->active = false;
+            $user->save();
 
-        // Log the deactivation
-        AuditLogger::log('User Deactivated', auth()->user(), $user->hotel_id, [
-            'user_id' => $user->id,
-            'user_name' => $user->name,
-            'user_email' => $user->email,
-        ]);
+            // Log the deactivation
+            AuditLogger::log('User Deactivated', auth()->user(), $user->hotel_id, [
+                'user_id' => $user->id,
+                'user_name' => $user->name,
+                'user_email' => $user->email,
+            ]);
 
-        return response()->json(['message' => 'User deactivated']);
+            return response()->json(['message' => 'User deactivated']);
+        });
     }
 
     /**

@@ -21,77 +21,80 @@ class LoginController extends Controller
             'password' => 'required|string',
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        // Serialize password validation and token issuance with credential mutations.
+        return DB::transaction(function () use ($request) {
+            $user = User::where('email', $request->email)->lockForUpdate()->first();
 
-        if (!$user || !Hash::check($request->password, $user->password)) {
-            return response()->json(['message' => 'Invalid credentials'], 401);
-        }
-
-        if (!$user->active) {
-            return response()->json(['message' => 'User account is inactive'], 403);
-        }
-
-        // Enforce email verification prior to issuing tokens (prevents token use before verification)
-        if (method_exists($user, 'hasVerifiedEmail')) {
-            if (!$user->hasVerifiedEmail()) {
-                return response()->json(['message' => 'Email not verified'], 403);
+            if (!$user || !Hash::check($request->password, $user->password)) {
+                return response()->json(['message' => 'Invalid credentials'], 401);
             }
-        } else {
-            if (is_null($user->email_verified_at)) {
-                return response()->json(['message' => 'Email not verified'], 403);
+
+            if (!$user->active) {
+                return response()->json(['message' => 'User account is inactive'], 403);
             }
-        }
 
-        // Optional: rotate tokens on each login to reduce token reuse risk
-        // (Deletes existing tokens for this user so a fresh token with accurate abilities is used)
-        $user->tokens()->delete();
+            // Enforce email verification prior to issuing tokens (prevents token use before verification)
+            if (method_exists($user, 'hasVerifiedEmail')) {
+                if (!$user->hasVerifiedEmail()) {
+                    return response()->json(['message' => 'Email not verified'], 403);
+                }
+            } else {
+                if (is_null($user->email_verified_at)) {
+                    return response()->json(['message' => 'Email not verified'], 403);
+                }
+            }
 
-        // Map granular abilities by role; avoid using role names as abilities
-        // Keep it simple and explicit for maintainability
-        $abilities = [];
-        switch ($user->role) {
-            case UserRole::SUPERADMIN:
-                $abilities = ['*']; // Full access; middleware still enforces DB role
-                break;
-            case UserRole::ADMIN:
-                $abilities = [
-                    'user.create', 'user.read', 'user.update', 'user.deactivate',
-                    'staff.manage', 'reservation.manage', 'room.manage',
-                ];
-                break;
-            case UserRole::MANAGER:
-                $abilities = [
-                    'reservation.manage', 'reservation.read', 'room.manage', 'report.read',
-                ];
-                break;
-            case UserRole::RECEPTIONIST:
-                $abilities = [
-                    'reservation.create', 'reservation.read', 'reservation.update',
-                    'checkin.process', 'checkout.process',
-                ];
-                break;
-            case UserRole::CLIENT:
-            default:
-                $abilities = ['reservation.create', 'reservation.read', 'profile.update'];
-                break;
-        }
+            // Optional: rotate tokens on each login to reduce token reuse risk
+            // (Deletes existing tokens for this user so a fresh token with accurate abilities is used)
+            $user->tokens()->delete();
 
-        // Create a new personal access token for the user with granular abilities
-        $token = $user->createToken('auth_token', $abilities)->plainTextToken;
+            // Map granular abilities by role; avoid using role names as abilities
+            // Keep it simple and explicit for maintainability
+            $abilities = [];
+            switch ($user->role) {
+                case UserRole::SUPERADMIN:
+                    $abilities = ['*']; // Full access; middleware still enforces DB role
+                    break;
+                case UserRole::ADMIN:
+                    $abilities = [
+                        'user.create', 'user.read', 'user.update', 'user.deactivate',
+                        'staff.manage', 'reservation.manage', 'room.manage',
+                    ];
+                    break;
+                case UserRole::MANAGER:
+                    $abilities = [
+                        'reservation.manage', 'reservation.read', 'room.manage', 'report.read',
+                    ];
+                    break;
+                case UserRole::RECEPTIONIST:
+                    $abilities = [
+                        'reservation.create', 'reservation.read', 'reservation.update',
+                        'checkin.process', 'checkout.process',
+                    ];
+                    break;
+                case UserRole::CLIENT:
+                default:
+                    $abilities = ['reservation.create', 'reservation.read', 'profile.update'];
+                    break;
+            }
 
-        // Log login action for attendance tracking
-        AuditLogger::log('user.login', $user, $user->hotel_id, [
-            'user_id' => $user->id,
-            'user_name' => $user->name,
-            'login_time' => now()->toIso8601String(),
-        ]);
+            // Create a new personal access token for the user with granular abilities
+            $token = $user->createToken('auth_token', $abilities)->plainTextToken;
 
-        return response()->json([
-            'message' => 'Login successful',
-            'user' => $user,
-            'access_token' => $token,
-            'token_type' => 'Bearer',
-        ]);
+            // Log login action for attendance tracking
+            AuditLogger::log('user.login', $user, $user->hotel_id, [
+                'user_id' => $user->id,
+                'user_name' => $user->name,
+                'login_time' => now()->toIso8601String(),
+            ]);
+
+            return response()->json([
+                'message' => 'Login successful',
+                'user' => $user,
+                'access_token' => $token,
+                'token_type' => 'Bearer',
+            ]);
+        });
     }
 
     public function redirectToGoogle(Request $request)
