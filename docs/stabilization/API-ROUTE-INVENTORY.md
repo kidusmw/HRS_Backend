@@ -1,6 +1,6 @@
 # API route-to-test inventory
 
-Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 60 have a candidate mapping from the existing test audit and reviewed tests; 52 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
+Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 71 have a candidate mapping from the existing test audit and reviewed tests; 41 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
 
 | Method | Route | Candidate test file(s) / gap |
 |---|---|---|
@@ -12,9 +12,9 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/email/verify/{id}/{hash}` | Feature/Auth/AccountRecoveryTest.php (runtime pending) |
 | POST | `/api/password/forgot` | Feature/Auth/AccountRecoveryTest.php (runtime pending) |
 | POST | `/api/password/reset` | Feature/Auth/AccountRecoveryTest.php (runtime pending) |
-| GET | `/api/customer/hotels` | Unmapped — inspect/add coverage |
-| GET | `/api/customer/hotels/{id}` | Unmapped — inspect/add coverage |
-| GET | `/api/customer/hotels/{hotelId}/reviews` | Unmapped — inspect/add coverage |
+| GET | `/api/customer/hotels` | Feature/Customer/PublicHotelTest.php (runtime pending) |
+| GET | `/api/customer/hotels/{id}` | Feature/Customer/PublicHotelTest.php (runtime pending) |
+| GET | `/api/customer/hotels/{hotelId}/reviews` | Feature/Customer/HotelReviewTest.php (runtime pending) |
 | GET | `/api/customer/hotels/{hotelId}/availability` | Feature/Customer/AvailabilityTest.php |
 | GET | `/api/customer/hotels/{hotelId}/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php (runtime pending) |
 | GET | `/api/customer/hotels/{hotelId}/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php (runtime pending) |
@@ -28,12 +28,12 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/customer/payments/status` | Feature/Payments/ChapaFulfillmentTest.php |
 | POST | `/api/customer/payments/{paymentId}/refund` | Regression/KnownPaymentDefectsTest.php |
 | GET | `/api/customer/reservations` | Feature/Customer/ReservationOwnershipTest.php |
-| GET | `/api/customer/reviews/mine` | Unmapped — inspect/add coverage |
-| POST | `/api/customer/reviews` | Unmapped — inspect/add coverage |
+| GET | `/api/customer/reviews/mine` | Feature/Customer/HotelReviewTest.php (runtime pending) |
+| POST | `/api/customer/reviews` | Feature/Customer/HotelReviewTest.php (runtime pending) |
 | POST | `/api/staff` | Feature/Auth/RoleAccessTest.php |
 | GET | `/api/admin/dashboard/metrics` | Unmapped — inspect/add coverage |
-| GET | `/api/admin/users` | Unmapped — inspect/add coverage |
-| POST | `/api/admin/users` | Unmapped — inspect/add coverage |
+| GET | `/api/admin/users` | Feature/Admin/StaffManagementTest.php (runtime pending) |
+| POST | `/api/admin/users` | Feature/Admin/StaffManagementTest.php (runtime pending) |
 | GET | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign tenant denial) |
 | PUT | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign tenant denial) |
 | DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign tenant denial) |
@@ -77,12 +77,12 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | PATCH | `/api/manager/notifications/{id}/read` | Unmapped — inspect/add coverage |
 | GET | `/api/manager/activities` | Unmapped — inspect/add coverage |
 | GET | `/api/receptionist/dashboard` | Unmapped — inspect/add coverage |
-| GET | `/api/receptionist/rooms` | Unmapped — inspect/add coverage |
-| GET | `/api/receptionist/rooms/available` | Unmapped — inspect/add coverage |
-| PATCH | `/api/receptionist/rooms/{id}/status` | Unmapped — inspect/add coverage |
+| GET | `/api/receptionist/rooms` | Feature/Receptionist/RoomOperationsTest.php (runtime pending) |
+| GET | `/api/receptionist/rooms/available` | Feature/Receptionist/RoomOperationsTest.php (runtime pending) |
+| PATCH | `/api/receptionist/rooms/{id}/status` | Feature/Receptionist/RoomOperationsTest.php (runtime pending) |
 | GET | `/api/receptionist/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php (runtime pending) |
 | GET | `/api/receptionist/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php (runtime pending) |
-| GET | `/api/receptionist/reservations` | Unmapped — inspect/add coverage |
+| GET | `/api/receptionist/reservations` | Feature/Receptionist/RoomOperationsTest.php (runtime pending) |
 | POST | `/api/receptionist/reservations` | Feature/Receptionist/WalkInTest.php; Regression/KnownDataIntegrityDefectsTest.php; Concurrency/InventoryAndPaymentRaceTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/confirm` | Feature/Receptionist/ReservationLifecycleTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/cancel` | Feature/Receptionist/ReservationLifecycleTest.php |
@@ -122,3 +122,5 @@ Priority for unmapped routes: auth/email verification/password reset/logout, pub
 Follow-up: seven additional mappings above are candidate tests pending runtime verification.
 
 Run #7 verified previous auth/payment candidates. Nine new route mappings pending CI. Calendar tests avoid imposing a new adjacent-stay policy (B02 unresolved).
+
+Run 51598498250 verified 165 baseline cases per database, 814 assertions, 13 ordinary regressions per engine, four race cases, logical restore and targeted mutation. Eleven new route mappings pending CI.
