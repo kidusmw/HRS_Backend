@@ -10,7 +10,9 @@ use App\Http\Resources\UserResource;
 use App\Http\Requests\SuperAdmin\StoreUserRequest;
 use App\Http\Requests\SuperAdmin\UpdateUserRequest;
 use App\Services\AuditLogger;
-use App\Notifications\PasswordResetByAdminNotification;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
@@ -325,38 +327,44 @@ class UserController extends Controller
     }
 
     /**
-     * Reset a user's password
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
-     * 
-     * This method resets a user's password and sends it to their email.
+     * Invalidate existing password credentials and initiate one-time recovery.
      */
     public function resetPassword(int $id)
     {
-        $user = User::findOrFail($id);
-        $newPassword = \Str::password(12);
-        
-        // Hash the password before saving
-        $user->password = \Hash::make($newPassword);
-        $user->save();
-        
-        // Send the new password to the user's email
-        $user->notify(new PasswordResetByAdminNotification($newPassword));
-        
-        // Log the action
-        AuditLogger::log(
-            'user.password_reset',
-            auth()->user(),
-            null,
-            [
+        [$user, $resetToken] = DB::transaction(function () use ($id) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+
+            // The replacement password is never delivered or returned.
+            $user->forceFill([
+                'password' => Str::random(64),
+                'remember_token' => Str::random(60),
+            ])->save();
+            $user->tokens()->delete();
+
+            // The existing database-backed broker replaces the prior reset token.
+            $resetToken = Password::createToken($user);
+
+            AuditLogger::log('user.password_reset', auth()->user(), null, [
                 'user_id' => $user->id,
                 'user_name' => $user->name,
                 'user_email' => $user->email,
-            ]
-        );
-        
+            ]);
+
+            return [$user, $resetToken];
+        });
+
+        // Send only after successful database persistence. Delivery failure
+        // must not restore compromised credentials or expose transport details.
+        try {
+            $user->sendPasswordResetNotification($resetToken);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => 'Previous credentials invalidated. Recovery email delivery failed; use password recovery or retry.',
+            ], 503);
+        }
+
         return response()->json([
-            'message' => 'Password reset successfully. The new password has been sent to the user\'s email.'
+            'message' => 'Password reset initiated. A recovery link has been sent to the user.',
         ]);
     }
 
