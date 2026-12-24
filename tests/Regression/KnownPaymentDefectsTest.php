@@ -1,7 +1,6 @@
 <?php
 
 use App\Actions\Payments\Chapa\HandleChapaWebhookAction;
-use App\DTO\Payments\Chapa\VerifyChapaPaymentResponseDto;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
@@ -12,15 +11,26 @@ use App\Models\Reservation;
 use App\Models\ReservationIntent;
 use App\Models\Room;
 use App\Models\User;
-use App\Services\Chapa\ChapaClient;
+use Illuminate\Support\Facades\Http;
+
+beforeEach(function () {
+    config([
+        'services.chapa.base_url' => 'https://gateway.example.test/v1',
+        'services.chapa.secret_key' => 'fake-regression-secret',
+    ]);
+    Http::preventStrayRequests();
+});
 
 it('B01 denies a non-owner refund before any provider call', function () {
     $reservation = Reservation::factory()->create(['payment_status' => PaymentStatus::PAID]);
     $payment = Payment::create(['reservation_id' => $reservation->id, 'amount' => 100, 'currency' => 'ETB',
         'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::PAID, 'paid_at' => now(), 'transaction_reference' => 'foreign-refund']);
-    $this->mock(ChapaClient::class, fn ($mock) => $mock->shouldNotReceive('refund'));
+    Http::fake([
+        'https://gateway.example.test/v1/transaction/refund' => Http::response(['data' => ['status' => 'refunded']]),
+    ]);
     $response = $this->actingAs(User::factory()->create(), 'sanctum')
         ->postJson("/api/customer/payments/{$payment->id}/refund", ['reason' => 'Test']);
+    Http::assertNothingSent();
     expect($response->status())->toBeIn([403, 404])
         ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
         ->and($reservation->fresh()->payment_status)->toBe(PaymentStatus::PAID);
@@ -34,11 +44,15 @@ it('B06 preserves a pending intent for a pending provider result', function () {
         'nights' => 1, 'total_amount' => 100, 'currency' => 'ETB', 'status' => 'pending']);
     $payment = Payment::create(['reservation_intent_id' => $intent->id, 'amount' => 100, 'currency' => 'ETB',
         'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::INITIATED, 'transaction_reference' => 'pending-ref']);
-    $this->mock(ChapaClient::class, fn ($mock) => $mock->shouldReceive('verifyPayment')->once()
-        ->andReturn(new VerifyChapaPaymentResponseDto('pending-ref', 'pending', ['data' => ['amount' => 100, 'currency' => 'ETB']])));
+    Http::fake([
+        'https://gateway.example.test/v1/transaction/verify/pending-ref' => Http::response([
+            'data' => ['status' => 'pending', 'amount' => 100, 'currency' => 'ETB'],
+        ]),
+    ]);
     $event = ['tx_ref' => 'pending-ref'];
     $body = json_encode($event, JSON_THROW_ON_ERROR);
     app(HandleChapaWebhookAction::class)->execute($event, [hash_hmac('sha256', $body, 'test-secret')], $body);
+    Http::assertSentCount(1);
     expect($payment->fresh()->status)->toBe(PaymentTransactionStatus::PENDING)
         ->and($intent->fresh()->status)->toBe('pending')
         ->and(Reservation::count())->toBe(0);
@@ -57,11 +71,15 @@ it('B03 allocates another room when the first eligible room overlaps', function 
         'total_amount' => 100, 'currency' => 'ETB', 'status' => 'pending', 'expires_at' => now()->addDay()]);
     $payment = Payment::create(['reservation_intent_id' => $intent->id, 'amount' => 100, 'currency' => 'ETB',
         'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::INITIATED, 'transaction_reference' => 'alternate-room']);
-    $this->mock(ChapaClient::class, fn ($mock) => $mock->shouldReceive('verifyPayment')->once()
-        ->andReturn(new VerifyChapaPaymentResponseDto('alternate-room', 'success', ['data' => ['amount' => 100, 'currency' => 'ETB']])));
+    Http::fake([
+        'https://gateway.example.test/v1/transaction/verify/alternate-room' => Http::response([
+            'data' => ['status' => 'success', 'amount' => 100, 'currency' => 'ETB'],
+        ]),
+    ]);
     $event = ['tx_ref' => 'alternate-room'];
     $body = json_encode($event, JSON_THROW_ON_ERROR);
     app(HandleChapaWebhookAction::class)->execute($event, [hash_hmac('sha256', $body, 'test-secret')], $body);
+    Http::assertSentCount(1);
     expect($payment->fresh()->reservation?->room_id)->toBe($second->id)
         ->and(Reservation::count())->toBe(2);
 });

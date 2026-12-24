@@ -77,6 +77,9 @@ jobs:
         run: |
           echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
           mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache
+          # Laravel and Pest may read these files even when all settings are process env.
+          printf "APP_ENV=testing\n" > .env
+          printf "APP_ENV=testing\n" > .env.testing
       - name: Install locked dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Build existing frontend assets
@@ -88,7 +91,7 @@ jobs:
           php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); $connection = config("database.default"); $db = config("database.connections.".$connection.".database"); if (($connection === "sqlite" && $db === ":memory:") || ($connection === "mysql" && $db === "hrs_ci" && config("database.connections.mysql.host") === "127.0.0.1")) { echo "Isolated database verified: $connection / $db\n"; } else { exit(1); }'
       - name: Run normal Pest suite
         if: matrix.suite == 'baseline'
-        run: vendor/bin/pest --colors=never
+        run: vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
       - name: Run known-defect regressions (failures are visible)
         if: matrix.suite == 'regression'
-        run: vendor/bin/pest tests/Regression --colors=never
+        run: vendor/bin/pest tests/Regression --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
