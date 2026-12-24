@@ -11,6 +11,8 @@ use App\Enums\UserRole;
 use App\Notifications\ResetPasswordNotification;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
@@ -159,18 +161,46 @@ class User extends Authenticatable
     }
 
     /**
+     * Retire persisted bearer and email-keyed recovery credentials.
+     * Call inside the transaction holding the current account row.
+     */
+    public function retireCredentials(?string $previousEmail = null): void
+    {
+        $this->tokens()->delete();
+        DB::table(config('auth.passwords.users.table'))
+            ->whereIn('email', array_unique([$this->email, $previousEmail ?? $this->email]))
+            ->delete();
+    }
+
+    /**
      * Model event hooks
      *
      * Revoke all tokens when role or active status changes to prevent stale privileges.
      */
     protected static function booted(): void
     {
+        static::updating(function (self $user): void {
+            if ($user->isDirty('email')) {
+                $user->email_verified_at = null;
+            }
+            if ($user->isDirty('email') || $user->isDirty('password')) {
+                $user->remember_token = Str::random(60);
+            }
+        });
+
         static::updated(function (self $user): void {
+            if ($user->wasChanged('email')) {
+                $user->retireCredentials($user->getRawOriginal('email'));
+            }
             // If role or active flag changed, invalidate all tokens (role escalation/activation safety)
             if ($user->wasChanged('role') || $user->wasChanged('active')) {
                 // Inline rationale: Deleting tokens forces new tokens to be minted with up-to-date abilities
                 $user->tokens()->delete();
             }
+        });
+
+        static::deleting(function (self $user): void {
+            $user->retireCredentials();
         });
     }
 }
