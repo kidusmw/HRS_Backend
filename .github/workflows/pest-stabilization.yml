@@ -28,6 +28,8 @@ jobs:
             suite: concurrency
           - database: mysql
             suite: restore
+          - database: mysql
+            suite: archive
           - database: sqlite
             suite: mutation
           - database: sqlite
@@ -114,6 +116,15 @@ jobs:
           HRS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
           HRS_RESTORE_CI: "1"
         run: bash tests/Support/mysql-restore-rehearsal.sh
+      - name: Rehearse actual application-generated backup archive
+        if: matrix.suite == 'archive'
+        env:
+          HRS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          HRS_RESTORE_CI: "1"
+          HRS_ARCHIVE_CI: "1"
+          BACKUP_DISK: local
+          APP_NAME: Laravel
+        run: bash tests/Support/application-archive-rehearsal.sh
       - name: Check targeted mutation sensitivity
         if: matrix.suite == 'mutation'
         run: bash tests/Support/mutation-smoke.sh

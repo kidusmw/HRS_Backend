@@ -23,9 +23,15 @@ it('verifies a linked payment and preserves its original correlation data', func
     $this->getJson('/api/payments/chapa/verify?tx_ref=verify-baseline')->assertOk()
         ->assertJsonPath('data.tx_ref', 'verify-baseline')->assertJsonPath('data.status', $providerStatus);
     $payment = $this->payment->fresh();
+    // JSON objects are unordered; normalize only the known object levels.
+    $stored = $payment->meta['chapa_verification'];
+    ksort($stored['data']);
+    ksort($body['data']);
+    ksort($stored);
+    ksort($body);
     expect($payment->status)->toBe($expected)
         ->and($payment->meta['original'])->toBe('preserved')
-        ->and($payment->meta['chapa_verification'])->toBe($body)
+        ->and($stored)->toBe($body)
         ->and($payment->reservation_id)->toBe($this->reservation->id);
     if ($expected === PaymentTransactionStatus::COMPLETED) {
         expect($payment->paid_at)->not->toBeNull();
