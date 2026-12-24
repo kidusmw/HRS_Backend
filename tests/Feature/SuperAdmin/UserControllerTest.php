@@ -3,6 +3,9 @@
 use App\Models\User;
 use App\Models\Hotel;
 use App\Enums\UserRole;
+use App\Notifications\PasswordResetByAdminNotification;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -41,7 +44,10 @@ it('filters users by role', function () {
 
     $response->assertStatus(200);
     expect($response->json('data'))->toBeArray();
-    expect($response->json('data'))->not->toBeEmpty();
+    expect($response->json('data'))->toHaveCount(3);
+    foreach ($response->json('data') as $record) {
+        expect($record['role'])->toBe('admin');
+    }
 });
 
 it('filters users by hotel', function () {
@@ -61,7 +67,8 @@ it('creates a new user', function () {
         'name' => 'Test User',
         'email' => 'testuser@example.com',
         'password' => 'password123',
-        'role' => 'client',
+        'role' => 'admin',
+        'phone_number' => '+251911000001',
         'active' => true,
     ];
 
@@ -78,7 +85,8 @@ it('creates user with auto-generated password when generatePassword is true', fu
     $userData = [
         'name' => 'Auto Password User',
         'email' => 'autopass@example.com',
-        'role' => 'receptionist',
+        'role' => 'admin',
+        'phone_number' => '+251911000002',
         'generatePassword' => true,
     ];
 
@@ -89,14 +97,15 @@ it('creates user with auto-generated password when generatePassword is true', fu
     
     $user = User::where('email', 'autopass@example.com')->first();
     expect($user)->not->toBeNull();
-    expect($user->password)->not->toBeNull();
+    expect(Hash::needsRehash($user->password))->toBeFalse();
 });
 
 it('requires password when generatePassword is false or not provided', function () {
     $userData = [
         'name' => 'Test User',
         'email' => 'testuser@example.com',
-        'role' => 'client',
+        'role' => 'admin',
+        'phone_number' => '+251911000003',
         'generatePassword' => false,
     ];
 
@@ -144,16 +153,21 @@ it('deactivates a user', function () {
     expect($user->fresh()->active)->toBeFalse();
 });
 
-it('resets a user password', function () {
+it('resets a user password without returning the new password in the API', function () {
+    Notification::fake();
     $user = User::factory()->create();
+    $oldHash = $user->password;
 
     $response = test()->actingAs($this->superAdmin)
         ->postJson("/api/super_admin/users/{$user->id}/reset-password");
 
     $response->assertStatus(200)
-        ->assertJsonStructure(['message', 'password']);
+        ->assertJsonStructure(['message'])
+        ->assertJsonMissingPath('password');
     
-    expect($response->json('password'))->toBeString()->not->toBeEmpty();
+    expect($user->fresh()->password)->not->toBe($oldHash);
+    Notification::assertSentTo($user, PasswordResetByAdminNotification::class,
+        fn ($notification) => Hash::check($notification->newPassword, $user->fresh()->password));
 });
 
 it('requires authentication to access users', function () {

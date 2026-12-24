@@ -1,169 +1,90 @@
 <?php
 
-use App\Models\User;
 use App\Enums\UserRole;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Models\Hotel;
+use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\PersonalAccessToken;
 
-uses(RefreshDatabase::class);
-
-function makeRoleUser(UserRole $role, array $overrides = []): User {
-    return User::factory()->create(array_merge([
-        'name' => ucfirst($role->name) . ' User',
-        'email' => strtolower($role->name) . '@example.com',
-        'password' => Hash::make('password123'),
-        'role' => $role,
-        'active' => true,
-        'email_verified_at' => now(),
-    ], $overrides));
-}
-
-it('admin_can_register_staff_successfully', function () {
-    $admin = makeRoleUser(UserRole::ADMIN);
-    $this->actingAs($admin, 'sanctum');
-
-    $payload = [
+beforeEach(function () {
+    $this->hotel = Hotel::factory()->create();
+    $this->admin = User::factory()->create(['role' => UserRole::ADMIN, 'hotel_id' => $this->hotel->id]);
+    $this->manager = User::factory()->create(['role' => UserRole::MANAGER, 'hotel_id' => $this->hotel->id]);
+    $this->payload = [
         'name' => 'Receptionist One',
-        'email' => 'receptionist1@example.com',
+        'email' => 'staff@example.com',
         'password' => 'password123',
         'role' => 'receptionist',
+        'supervisor_id' => $this->manager->id,
     ];
-
-    $res = $this->postJson('/api/staff', $payload);
-    $res->assertStatus(201);
-    $this->assertDatabaseHas('users', [
-        'email' => 'receptionist1@example.com',
-    ]);
 });
 
-it('customer_cannot_access_staff_registration_route', function () {
-    $customer = makeRoleUser(UserRole::CLIENT);
-    $this->actingAs($customer, 'sanctum');
-
-    $payload = [
-        'name' => 'Receptionist Two',
-        'email' => 'receptionist2@example.com',
-        'password' => 'password123',
-        'role' => 'receptionist',
-    ];
-
-    $res = $this->postJson('/api/staff', $payload);
-    $res->assertForbidden();
+it('creates hotel-scoped staff through the legacy route', function () {
+    $this->actingAs($this->admin, 'sanctum')->postJson('/api/staff', $this->payload)->assertCreated();
+    $staff = User::where('email', $this->payload['email'])->sole();
+    expect($staff->role)->toBe(UserRole::RECEPTIONIST)
+        ->and($staff->hotel_id)->toBe($this->hotel->id)
+        ->and($staff->supervisor_id)->toBe($this->manager->id)
+        ->and(Hash::check('password123', $staff->password))->toBeTrue();
 });
 
-it('staff_cannot_create_other_staff_or_admin', function () {
-    $staff = makeRoleUser(UserRole::RECEPTIONIST);
-    $this->actingAs($staff, 'sanctum');
+it('rejects unauthorized staff creation without writing a user', function (UserRole $role) {
+    $actor = User::factory()->create(['role' => $role, 'hotel_id' => $this->hotel->id]);
+    $this->actingAs($actor, 'sanctum')->postJson('/api/staff', $this->payload)->assertForbidden();
+    $this->assertDatabaseMissing('users', ['email' => $this->payload['email']]);
+})->with([UserRole::CLIENT, UserRole::RECEPTIONIST, UserRole::MANAGER]);
 
-    $payload = [
-        'name' => 'Receptionist Three',
-        'email' => 'receptionist3@example.com',
-        'password' => 'password123',
-        'role' => 'receptionist',
-    ];
-
-    $res = $this->postJson('/api/staff', $payload);
-    $res->assertForbidden();
+it('rejects guest staff creation', function () {
+    $this->postJson('/api/staff', $this->payload)->assertUnauthorized();
+    $this->assertDatabaseMissing('users', ['email' => $this->payload['email']]);
 });
 
-it('role_middleware_blocks_customer_from_admin_routes', function () {
-    $customer = makeRoleUser(UserRole::CLIENT);
-    $this->actingAs($customer, 'sanctum');
-
-    $res = $this->postJson('/api/staff', [
-        'name' => 'R', 'email' => 'x@y.com', 'password' => 'password123', 'role' => 'receptionist',
-    ]);
-    $res->assertForbidden();
+it('rejects a receptionist without a supervisor', function () {
+    $this->actingAs($this->admin, 'sanctum')->postJson('/api/staff',
+        array_replace($this->payload, ['supervisor_id' => null]))->assertUnprocessable();
+    $this->assertDatabaseMissing('users', ['email' => $this->payload['email']]);
 });
 
-it('staff_can_login_after_being_registered_by_admin', function () {
-    $admin = makeRoleUser(UserRole::ADMIN);
-    $this->actingAs($admin, 'sanctum');
-
-    // Admin creates staff
-    $this->postJson('/api/staff', [
-        'name' => 'Receptionist Four',
-        'email' => 'receptionist4@example.com',
-        'password' => 'password123',
-        'role' => 'receptionist',
-    ])->assertStatus(201);
-
-    // Staff can login
-    $res = $this->postJson('/api/login', [
-        'email' => 'receptionist4@example.com',
-        'password' => 'password123',
-    ]);
-    $res->assertOk()->assertJsonPath('message', 'Login successful');
+it('rejects a supervisor from another hotel', function () {
+    $other = User::factory()->create(['role' => UserRole::MANAGER, 'hotel_id' => Hotel::factory()->create()->id]);
+    $this->actingAs($this->admin, 'sanctum')->postJson('/api/staff',
+        array_replace($this->payload, ['supervisor_id' => $other->id]))
+        ->assertUnprocessable()->assertJsonValidationErrors(['supervisor_id']);
+    $this->assertDatabaseMissing('users', ['email' => $this->payload['email']]);
 });
 
-it('tokens_revoked_after_role_change', function () {
-    $admin = makeRoleUser(UserRole::ADMIN);
-    $this->actingAs($admin, 'sanctum');
-
-    // Create a receptionist
-    $this->postJson('/api/staff', [
-        'name' => 'Receptionist Five',
-        'email' => 'receptionist5@example.com',
-        'password' => 'password123',
-        'role' => 'receptionist',
-    ])->assertStatus(201);
-
-    /** @var User $staff */
-    $staff = User::where('email', 'receptionist5@example.com')->first();
-
-    // Staff logs in and gets a token
-    $login = $this->postJson('/api/login', [
-        'email' => $staff->email,
-        'password' => 'password123',
-    ])->assertOk();
-    $token = $login->json('access_token');
-
-    // Now demote/deactivate the staff (simulate admin action)
-    $staff->active = false;
-    $staff->save(); // Triggers token revocation via model hook
-
-    // Try to access a protected route with the old token (should fail)
-    $res = $this->withHeader('Authorization', 'Bearer ' . $token)
-        ->postJson('/api/staff', [
-            'name' => 'Should Fail',
-            'email' => 'fail@example.com',
-            'password' => 'password123',
-            'role' => 'receptionist',
-        ]);
-    $res->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated');
+it('does not let an administrator read or mutate another hotel staff account', function () {
+    $other = User::factory()->create(['role' => UserRole::MANAGER, 'hotel_id' => Hotel::factory()->create()->id]);
+    $original = $other->name;
+    $this->actingAs($this->admin, 'sanctum');
+    $this->getJson("/api/admin/users/{$other->id}")->assertNotFound();
+    $this->putJson("/api/admin/users/{$other->id}", ['name' => 'Changed'])->assertNotFound();
+    $this->deleteJson("/api/admin/users/{$other->id}")->assertNotFound();
+    expect($other->fresh()->name)->toBe($original);
 });
 
-it('token_abilities_match_role_on_login', function () {
-    $admin = makeRoleUser(UserRole::ADMIN);
-    $login = $this->postJson('/api/login', [
-        'email' => $admin->email,
-        'password' => 'password123',
-    ])->assertOk();
-
-    // We cannot decode Sanctum token directly; instead validate effect:
-    // Admin should be able to hit /api/staff; customer should not.
-
-    $this->withHeader('Authorization', 'Bearer ' . $login->json('access_token'))
-        ->postJson('/api/staff', [
-            'name' => 'Receptionist Six',
-            'email' => 'receptionist6@example.com',
-            'password' => 'password123',
-            'role' => 'receptionist',
-        ])->assertStatus(201);
-
-    $customer = makeRoleUser(UserRole::CLIENT);
-    $custLogin = $this->postJson('/api/login', [
-        'email' => $customer->email,
-        'password' => 'password123',
-    ])->assertOk();
-
-    $this->withHeader('Authorization', 'Bearer ' . $custLogin->json('access_token'))
-        ->postJson('/api/staff', [
-            'name' => 'Should Forbidden',
-            'email' => 'forbidden@example.com',
-            'password' => 'password123',
-            'role' => 'receptionist',
-        ])->assertForbidden();
+it('allows newly created staff to log in', function () {
+    $this->actingAs($this->admin, 'sanctum')->postJson('/api/staff', $this->payload)->assertCreated();
+    $this->postJson('/api/login', ['email' => $this->payload['email'], 'password' => $this->payload['password']])
+        ->assertOk()->assertJsonPath('message', 'Login successful');
 });
 
+it('revokes tokens on a role or active-state change', function (array $change) {
+    $token = $this->manager->createToken('old')->plainTextToken;
+    $this->manager->update($change);
+    expect(PersonalAccessToken::findToken($token))->toBeNull();
+    $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $this->manager->id]);
+})->with([
+    'role change' => [['role' => UserRole::RECEPTIONIST]],
+    'deactivation' => [['active' => false]],
+]);
 
+it('issues the expected stored abilities to admins and customers', function (UserRole $role, array $abilities) {
+    $user = User::factory()->create(['role' => $role, 'password' => 'password123']);
+    $token = $this->postJson('/api/login', ['email' => $user->email, 'password' => 'password123'])
+        ->assertOk()->json('access_token');
+    expect(PersonalAccessToken::findToken($token)->abilities)->toEqualCanonicalizing($abilities);
+})->with([
+    'admin' => [UserRole::ADMIN, ['user.create', 'user.read', 'user.update', 'user.deactivate', 'staff.manage', 'reservation.manage', 'room.manage']],
+    'customer' => [UserRole::CLIENT, ['reservation.create', 'reservation.read', 'profile.update']],
+]);
