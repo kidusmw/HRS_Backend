@@ -1,6 +1,6 @@
 # API route-to-test inventory
 
-Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 51 have a candidate mapping from the existing test audit and reviewed tests; 61 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
+Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 60 have a candidate mapping from the existing test audit and reviewed tests; 52 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
 
 | Method | Route | Candidate test file(s) / gap |
 |---|---|---|
@@ -16,8 +16,8 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/customer/hotels/{id}` | Unmapped — inspect/add coverage |
 | GET | `/api/customer/hotels/{hotelId}/reviews` | Unmapped — inspect/add coverage |
 | GET | `/api/customer/hotels/{hotelId}/availability` | Feature/Customer/AvailabilityTest.php |
-| GET | `/api/customer/hotels/{hotelId}/availability/checkin-dates` | Unmapped — inspect/add coverage |
-| GET | `/api/customer/hotels/{hotelId}/availability/checkout-dates` | Unmapped — inspect/add coverage |
+| GET | `/api/customer/hotels/{hotelId}/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php (runtime pending) |
+| GET | `/api/customer/hotels/{hotelId}/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php (runtime pending) |
 | POST | `/api/webhooks/chapa` | Feature/Payments/ChapaWebhookTest.php |
 | GET | `/api/payments/chapa/verify` | Feature/Payments/PublicVerifyValidationTest.php; Regression/PublicVerifyDefectsTest.php (runtime pending) |
 | POST | `/api/logout` | Feature/Auth/BearerProfileTest.php (runtime pending) |
@@ -44,8 +44,8 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | DELETE | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php |
 | GET | `/api/admin/payments` | Feature/Admin/PaymentIsolationTest.php |
 | GET | `/api/admin/payments/{id}` | Feature/Admin/PaymentIsolationTest.php |
-| GET | `/api/admin/logs` | Unmapped — inspect/add coverage |
-| GET | `/api/admin/logs/{id}` | Unmapped — inspect/add coverage |
+| GET | `/api/admin/logs` | Feature/Admin/AuditLogIsolationTest.php (runtime pending) |
+| GET | `/api/admin/logs/{id}` | Feature/Admin/AuditLogIsolationTest.php (runtime pending) |
 | GET | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
 | POST | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
 | GET | `/api/admin/backups/{id}/download` | Feature/Admin/HotelBackupTest.php |
@@ -64,15 +64,15 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/admin/notifications` | Unmapped — inspect/add coverage |
 | PATCH | `/api/admin/notifications/{id}/read` | Unmapped — inspect/add coverage |
 | GET | `/api/manager/dashboard` | Unmapped — inspect/add coverage |
-| GET | `/api/manager/employees` | Unmapped — inspect/add coverage |
+| GET | `/api/manager/employees` | Feature/Manager/HotelOperationsTest.php (runtime pending) |
 | GET | `/api/manager/attendance` | Unmapped — inspect/add coverage |
 | POST | `/api/manager/attendance` | Unmapped — inspect/add coverage |
 | GET | `/api/manager/overrides` | Unmapped — inspect/add coverage |
 | POST | `/api/manager/overrides` | Unmapped — inspect/add coverage |
 | GET | `/api/manager/alerts` | Unmapped — inspect/add coverage |
-| GET | `/api/manager/bookings` | Unmapped — inspect/add coverage |
+| GET | `/api/manager/bookings` | Feature/Manager/HotelOperationsTest.php (runtime pending) |
 | GET | `/api/manager/reports` | Feature/Reports/HotelReportTest.php |
-| GET | `/api/manager/occupancy` | Unmapped — inspect/add coverage |
+| GET | `/api/manager/occupancy` | Feature/Manager/HotelOperationsTest.php (runtime pending) |
 | GET | `/api/manager/notifications` | Unmapped — inspect/add coverage |
 | PATCH | `/api/manager/notifications/{id}/read` | Unmapped — inspect/add coverage |
 | GET | `/api/manager/activities` | Unmapped — inspect/add coverage |
@@ -80,8 +80,8 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/receptionist/rooms` | Unmapped — inspect/add coverage |
 | GET | `/api/receptionist/rooms/available` | Unmapped — inspect/add coverage |
 | PATCH | `/api/receptionist/rooms/{id}/status` | Unmapped — inspect/add coverage |
-| GET | `/api/receptionist/availability/checkin-dates` | Unmapped — inspect/add coverage |
-| GET | `/api/receptionist/availability/checkout-dates` | Unmapped — inspect/add coverage |
+| GET | `/api/receptionist/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php (runtime pending) |
+| GET | `/api/receptionist/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php (runtime pending) |
 | GET | `/api/receptionist/reservations` | Unmapped — inspect/add coverage |
 | POST | `/api/receptionist/reservations` | Feature/Receptionist/WalkInTest.php; Regression/KnownDataIntegrityDefectsTest.php; Concurrency/InventoryAndPaymentRaceTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/confirm` | Feature/Receptionist/ReservationLifecycleTest.php |
@@ -120,3 +120,5 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 Priority for unmapped routes: auth/email verification/password reset/logout, public payment verify and calendar, manager overrides and attendance, tenant-scoped settings/logs/images/notifications, customer reviews, and remaining role endpoints. Require positive and negative controls, persistence and tenant checks where applicable. Avoid real providers or production data.
 
 Follow-up: seven additional mappings above are candidate tests pending runtime verification.
+
+Run #7 verified previous auth/payment candidates. Nine new route mappings pending CI. Calendar tests avoid imposing a new adjacent-stay policy (B02 unresolved).
