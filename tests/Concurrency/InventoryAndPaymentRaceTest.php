@@ -86,7 +86,27 @@ function hrsRunRace($test, array $a, array $b): array
     $test->assertFileExists($test->raceDir.'/a.ready');
     $test->assertFileExists($test->raceDir.'/b.ready');
 
+    foreach ($results as $id => $result) {
+        $test->assertIsBool($result['race_point']['reached']);
+        $test->assertSame(is_file($test->raceDir."/$id.race"), $result['race_point']['reached']);
+        $test->assertTrue($result['race_point']['reached'] ? is_bool($result['race_point']['peer_reached_in_window']) : $result['race_point']['peer_reached_in_window'] === null);
+    }
+    // Retain structured race diagnostics even on a passing schedule.
+    fwrite(STDERR, 'RACE DIAGNOSTICS '.json_encode($results, JSON_THROW_ON_ERROR).PHP_EOL);
     return $results;
+}
+
+function hrsAssertWalkinOutcome($test, array $result, bool $winner): void
+{
+    $test->assertArrayNotHasKey('error', $result, json_encode($result));
+    if ($winner) {
+        $test->assertSame(201, $result['status'], json_encode($result));
+    } else {
+        $test->assertContains($result['status'], [409, 422], json_encode($result));
+        $test->assertContains($result['response_message'], [
+            'Room is already booked for the selected dates', 'Room is not available',
+        ], json_encode($result));
+    }
 }
 
 function hrsRaceProviderCalls($test, string $operation): int
@@ -107,6 +127,9 @@ it('B09 prevents overlapping walk-ins through independent committed MySQL sessio
     expect(Payment::count())->toBe(1);
     expect(collect($results)->where('status', 201)->count())->toBe(1);
     expect(Payment::sole()->reservation_id)->toBe(Reservation::sole()->id);
+    foreach ($results as $result) {
+        hrsAssertWalkinOutcome($this, $result, $result['status'] === 201);
+    }
 });
 
 it('B09 T05 prevent online fulfillment and a walk-in selling the same room', function () {
@@ -115,6 +138,15 @@ it('B09 T05 prevent online fulfillment and a walk-in selling the same room', fun
     $this->assertSame(1, Reservation::where('room_id', $this->room->id)->count(), json_encode($results));
     expect(hrsRaceProviderCalls($this, 'verify'))->toBe(1);
     expect(Payment::whereNotNull('reservation_id')->count())->toBe(1);
+    $reservation = Reservation::sole();
+    $walkinWon = $reservation->is_walk_in;
+    hrsAssertWalkinOutcome($this, $results['b'], $walkinWon);
+    $this->assertArrayNotHasKey('error', $results['a'], json_encode($results));
+    $this->assertSame(200, $results['a']['status'], json_encode($results));
+    expect($payment->fresh()->reservation_id)->toBe($walkinWon ? null : $reservation->id);
+    if (! $walkinWon) {
+        expect($payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID);
+    }
     // This asserts local inventory safety only; recovery for a paid but
     // unfulfilled external transaction is a separate B07 obligation.
 });
@@ -126,7 +158,10 @@ it('T05 handles simultaneous duplicate successful webhooks without duplicate ful
     expect($payment->fresh()->reservation_id)->toBe(Reservation::sole()->id)
         ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
         ->and(Payment::count())->toBe(1);
-    $this->assertSame(2, collect($results)->where('status', 200)->count(), json_encode($results));
+    foreach ($results as $result) {
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+        $this->assertSame(200, $result['status'], json_encode($result));
+    }
 });
 
 it('T03 never calls the external refund twice for the same payment', function () {
@@ -139,4 +174,13 @@ it('T03 never calls the external refund twice for the same payment', function ()
     $this->assertSame(1, hrsRaceProviderCalls($this, 'refund'), json_encode($results));
     expect($payment->fresh()->status)->toBe(PaymentTransactionStatus::REFUNDED)
         ->and($reservation->fresh()->payment_status)->toBe(PaymentStatus::REFUNDED);
+    $this->assertGreaterThanOrEqual(1, collect($results)->where('status', 200)->count());
+    foreach ($results as $result) {
+        if (isset($result['error'])) {
+            $this->assertSame(\App\Exceptions\Payments\PaymentNotCompletedException::class, $result['error'], json_encode($result));
+            $this->assertSame('Payment must be completed before it can be refunded', $result['message']);
+        } else {
+            $this->assertSame(200, $result['status'], json_encode($result));
+        }
+    }
 });

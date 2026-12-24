@@ -26,7 +26,7 @@ CASES = [
     ("M04 reset token revocation", "app/Http/Controllers/Api/Auth/PasswordResetController.php",
      "$user->tokens()->delete();", 1, "/* mutant: keep prior tokens */",
      "tests/Feature/Auth/AccountRecoveryTest.php", "resets a password once",
-     r"to be null|is null|to be 0|identical to 0"),
+     r"Failed asserting that Laravel\\Sanctum\\PersonalAccessToken Object"),
     ("M05 occupied-room guard", "app/Http/Controllers/Api/Receptionist/RoomController.php",
      "if (!$hasActiveReservation) {", 1, "if (false) {",
      "tests/Feature/Receptionist/RoomOperationsTest.php", "rejects invalid status and occupied status",
@@ -60,6 +60,9 @@ for name, filename, old, count, new, test, filter_text, expected in CASES:
         mutant = run(test, filter_text)
         assert mutant.returncode == 1, f"Survived or errored: {name}"
         assert re.search(r"Tests:\s+\d+ failed", mutant.stdout), f"No test failure: {name}"
+        if name.startswith("M04"):
+            assert re.search(r"at tests/Feature/Auth/AccountRecoveryTest\.php:\d+", mutant.stdout)
+            assert "PersonalAccessToken::findToken($oldToken)" in mutant.stdout
         assert re.search(expected, mutant.stdout, re.I), f"Unexpected failure oracle: {name}"
         killed += 1
         print(f"KILLED: {name}", flush=True)

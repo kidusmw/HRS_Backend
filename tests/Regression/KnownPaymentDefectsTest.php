@@ -22,7 +22,7 @@ beforeEach(function () {
 });
 
 it('B01 denies a non-owner refund before any provider call', function () {
-    $reservation = Reservation::factory()->create(['payment_status' => PaymentStatus::PAID]);
+    $reservation = Reservation::factory()->create(['total_amount' => 100, 'status' => 'confirmed', 'payment_status' => PaymentStatus::PAID]);
     $payment = Payment::create(['reservation_id' => $reservation->id, 'amount' => 100, 'currency' => 'ETB',
         'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::PAID, 'paid_at' => now(), 'transaction_reference' => 'foreign-refund']);
     Http::fake([
@@ -58,14 +58,16 @@ it('B06 preserves a pending intent for a pending provider result', function () {
         ->and(Reservation::count())->toBe(0);
 });
 
-it('B03 allocates another room when the first eligible room overlaps', function () {
+it('B03 allocates another room when the first eligible room overlaps', function (bool $blockFirst) {
     config(['services.chapa.webhook_secret' => 'test-secret']);
     $hotel = Hotel::factory()->create();
-    $first = Room::factory()->create(['hotel_id' => $hotel->id, 'type' => 'Standard', 'status' => RoomStatus::AVAILABLE]);
-    $second = Room::factory()->create(['hotel_id' => $hotel->id, 'type' => 'Standard', 'status' => RoomStatus::AVAILABLE]);
+    $first = Room::factory()->create(['hotel_id' => $hotel->id, 'type' => 'Standard', 'status' => RoomStatus::AVAILABLE, 'price' => 50]);
+    $second = Room::factory()->create(['hotel_id' => $hotel->id, 'type' => 'Standard', 'status' => RoomStatus::AVAILABLE, 'price' => 50]);
     $start = now()->addDay()->toDateString();
     $end = now()->addDays(3)->toDateString();
-    Reservation::factory()->create(['room_id' => $first->id, 'status' => 'confirmed', 'check_in' => $start, 'check_out' => $end]);
+    $blocked = $blockFirst ? $first : $second;
+    $free = $blockFirst ? $second : $first;
+    Reservation::factory()->create(['room_id' => $blocked->id, 'status' => 'confirmed', 'check_in' => $start, 'check_out' => $end, 'total_amount' => 100]);
     $intent = ReservationIntent::create(['user_id' => User::factory()->create()->id, 'hotel_id' => $hotel->id,
         'room_type' => 'Standard', 'check_in' => $start, 'check_out' => $end, 'nights' => 2,
         'total_amount' => 100, 'currency' => 'ETB', 'status' => 'pending', 'expires_at' => now()->addDay()]);
@@ -80,6 +82,6 @@ it('B03 allocates another room when the first eligible room overlaps', function 
     $body = json_encode($event, JSON_THROW_ON_ERROR);
     app(HandleChapaWebhookAction::class)->execute($event, [hash_hmac('sha256', $body, 'test-secret')], $body);
     Http::assertSentCount(1);
-    expect($payment->fresh()->reservation?->room_id)->toBe($second->id)
+    expect($payment->fresh()->reservation?->room_id)->toBe($free->id)
         ->and(Reservation::count())->toBe(2);
-});
+})->with(['first inserted blocked' => [true], 'second inserted blocked' => [false]]);

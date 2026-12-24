@@ -26,7 +26,7 @@ class ReservationFactory extends Factory
             'user_id' => User::factory(),
             'check_in' => $checkIn,
             'check_out' => $checkOut,
-            'status' => fake()->randomElement(['pending', 'confirmed', 'cancelled', 'completed']),
+            'status' => fake()->randomElement(['pending', 'confirmed', 'cancelled', 'checked_out']),
             'guests' => fake()->numberBetween(1, 4),
             'special_requests' => fake()->optional()->sentence(),
         ];

@@ -43,12 +43,14 @@ function awaitMarker(string $path, float $seconds): bool
 
 // A bounded race rendezvous, not a mandatory two-party lock: a serialized
 // implementation can legitimately stop its second worker from reaching here.
-$atRacePoint = function () use ($dir, $id, $peer): void {
+$raceDiagnostic = ['reached' => false, 'peer_reached_in_window' => null];
+$atRacePoint = function () use ($dir, $id, $peer, &$raceDiagnostic): void {
     if (is_file("$dir/$id.race")) {
         return;
     }
     touch("$dir/$id.race");
-    awaitMarker("$dir/$peer.race", 3.0);
+    $raceDiagnostic['reached'] = true;
+    $raceDiagnostic['peer_reached_in_window'] = awaitMarker("$dir/$peer.race", 3.0);
 };
 
 config([
@@ -101,6 +103,7 @@ try {
         $kernel = $app->make(HttpKernel::class);
         $response = $kernel->handle($request);
         $result['status'] = $response->getStatusCode();
+        $result['response_message'] = json_decode($response->getContent(), true)['message'] ?? null;
         $kernel->terminate($request, $response);
     } elseif ($input['kind'] === 'webhook') {
         $event = ['tx_ref' => $input['ref']];
@@ -117,4 +120,5 @@ try {
     $result['error'] = $e::class;
     $result['message'] = $e->getMessage();
 }
+$result['race_point'] = $raceDiagnostic;
 echo json_encode($result, JSON_THROW_ON_ERROR);
