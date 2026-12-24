@@ -73,7 +73,9 @@ class ReservationController extends Controller
                 $q->whereHas('user', function ($sub) use ($search) {
                     $sub->where('name', 'like', "%{$search}%")
                         ->orWhere('email', 'like', "%{$search}%");
-                })->orWhereHas('room', function ($sub) use ($search) {
+                })->orWhere('guest_name', 'like', "%{$search}%")
+                    ->orWhere('guest_email', 'like', "%{$search}%")
+                    ->orWhereHas('room', function ($sub) use ($search) {
                     $sub->where('type', 'like', "%{$search}%");
                 })->orWhere('id', $search);
             });
@@ -128,13 +130,9 @@ class ReservationController extends Controller
             ], 400);
         }
 
-        // Log incoming request data for debugging
         Log::info('Receptionist walk-in reservation request received', [
             'receptionist_id' => $receptionist->id,
             'hotel_id' => $hotelId,
-            'request_data' => $request->all(),
-            'paymentMethod_raw' => $request->input('paymentMethod'),
-            'payment_method_raw' => $request->input('payment_method'),
         ]);
 
         $validator = Validator::make($request->all(), [
@@ -152,7 +150,7 @@ class ReservationController extends Controller
             Log::warning('Receptionist walk-in reservation validation failed', [
                 'receptionist_id' => $receptionist->id,
                 'hotel_id' => $hotelId,
-                'errors' => $validator->errors()->toArray(),
+                'invalid_fields' => $validator->errors()->keys(),
             ]);
             return response()->json([
                 'message' => 'Validation failed',
@@ -214,42 +212,25 @@ class ReservationController extends Controller
             ], 422);
         }
 
-        // Find or create guest user
+        // A walk-in contact is not proof of control of a customer account.
+        // Preserve the existing user relation with an isolated, non-login guest
+        // record; the actual contact details belong to the reservation snapshot.
         $guestEmail = $request->input('guestEmail');
-        $guestUser = null;
+        $guestUser = User::create([
+            'name' => $request->input('guestName'),
+            'email' => 'guest_'.Str::uuid().'@walkin.local',
+            'password' => bcrypt(Str::random(32)),
+            'role' => UserRole::CLIENT,
+            'email_verified_at' => null,
+            'active' => false,
+            'phone_number' => null,
+        ]);
 
-        if ($guestEmail) {
-            $guestUser = User::where('email', $guestEmail)->first();
-        }
-
-        if (!$guestUser) {
-            // Create guest user
-            $guestUser = User::create([
-                'name' => $request->input('guestName'),
-                'email' => $guestEmail ?: 'guest_' . Str::random(8) . '@walkin.local',
-                'password' => bcrypt(Str::random(32)), // Random password, guest won't login
-                'role' => UserRole::CLIENT,
-                'email_verified_at' => $guestEmail ? now() : null,
-                'active' => true,
-                'phone_number' => $request->input('guestPhone'),
-            ]);
-
-            Log::info('Guest user created for walk-in reservation', [
-                'receptionist_id' => $receptionist->id,
-                'hotel_id' => $hotelId,
-                'guest_user_id' => $guestUser->id,
-                'guest_email' => $guestUser->email,
-            ]);
-        } else {
-            // Update guest info if provided
-            if ($request->input('guestName') && $guestUser->name !== $request->input('guestName')) {
-                $guestUser->name = $request->input('guestName');
-            }
-            if ($request->input('guestPhone') && $guestUser->phone_number !== $request->input('guestPhone')) {
-                $guestUser->phone_number = $request->input('guestPhone');
-            }
-            $guestUser->save();
-        }
+        Log::info('Guest user created for walk-in reservation', [
+            'receptionist_id' => $receptionist->id,
+            'hotel_id' => $hotelId,
+            'guest_user_id' => $guestUser->id,
+        ]);
 
         // Get payment method - try both camelCase and snake_case
         $paymentMethod = $request->input('paymentMethod') ?? $request->input('payment_method');
@@ -258,9 +239,7 @@ class ReservationController extends Controller
             Log::error('Invalid or missing payment method in walk-in reservation', [
                 'receptionist_id' => $receptionist->id,
                 'hotel_id' => $hotelId,
-                'paymentMethod' => $request->input('paymentMethod'),
-                'payment_method' => $request->input('payment_method'),
-                'all_input' => $request->all(),
+                'invalid_fields' => ['paymentMethod'],
             ]);
             return response()->json([
                 'message' => 'Payment method is required and must be either cash or transfer'
