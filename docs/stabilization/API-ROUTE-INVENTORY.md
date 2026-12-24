@@ -1,6 +1,6 @@
 # API route-to-test inventory
 
-Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 44 have a candidate mapping from the existing test audit and reviewed tests; 68 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
+Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 51 have a candidate mapping from the existing test audit and reviewed tests; 61 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Confirm each mapping against actual tests and runtime route list. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
 
 | Method | Route | Candidate test file(s) / gap |
 |---|---|---|
@@ -9,9 +9,9 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/auth/google/redirect` | Unmapped — inspect/add coverage |
 | GET | `/api/auth/google/callback` | Feature/Auth/GoogleAuthenticationTest.php; Regression/OAuthSecurityDefectsTest.php |
 | GET | `/api/system/settings` | Unmapped — inspect/add coverage |
-| GET | `/api/email/verify/{id}/{hash}` | Unmapped — inspect/add coverage |
-| POST | `/api/password/forgot` | Unmapped — inspect/add coverage |
-| POST | `/api/password/reset` | Unmapped — inspect/add coverage |
+| GET | `/api/email/verify/{id}/{hash}` | Feature/Auth/AccountRecoveryTest.php (runtime pending) |
+| POST | `/api/password/forgot` | Feature/Auth/AccountRecoveryTest.php (runtime pending) |
+| POST | `/api/password/reset` | Feature/Auth/AccountRecoveryTest.php (runtime pending) |
 | GET | `/api/customer/hotels` | Unmapped — inspect/add coverage |
 | GET | `/api/customer/hotels/{id}` | Unmapped — inspect/add coverage |
 | GET | `/api/customer/hotels/{hotelId}/reviews` | Unmapped — inspect/add coverage |
@@ -19,10 +19,10 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/customer/hotels/{hotelId}/availability/checkin-dates` | Unmapped — inspect/add coverage |
 | GET | `/api/customer/hotels/{hotelId}/availability/checkout-dates` | Unmapped — inspect/add coverage |
 | POST | `/api/webhooks/chapa` | Feature/Payments/ChapaWebhookTest.php |
-| GET | `/api/payments/chapa/verify` | Unmapped — inspect/add coverage |
-| POST | `/api/logout` | Unmapped — inspect/add coverage |
-| GET | `/api/profile` | Unmapped — inspect/add coverage |
-| PUT | `/api/profile` | Unmapped — inspect/add coverage |
+| GET | `/api/payments/chapa/verify` | Feature/Payments/PublicVerifyValidationTest.php; Regression/PublicVerifyDefectsTest.php (runtime pending) |
+| POST | `/api/logout` | Feature/Auth/BearerProfileTest.php (runtime pending) |
+| GET | `/api/profile` | Feature/Auth/BearerProfileTest.php (runtime pending) |
+| PUT | `/api/profile` | Feature/Auth/BearerProfileTest.php (runtime pending) |
 | PUT | `/api/profile/password` | Feature/Auth/ProfilePasswordTest.php |
 | POST | `/api/customer/reservation-intents` | Feature/Customer/ReservationIntentTest.php |
 | GET | `/api/customer/payments/status` | Feature/Payments/ChapaFulfillmentTest.php |
@@ -118,3 +118,5 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | PATCH | `/api/super_admin/notifications/{id}/read` | Unmapped — inspect/add coverage |
 
 Priority for unmapped routes: auth/email verification/password reset/logout, public payment verify and calendar, manager overrides and attendance, tenant-scoped settings/logs/images/notifications, customer reviews, and remaining role endpoints. Require positive and negative controls, persistence and tenant checks where applicable. Avoid real providers or production data.
+
+Follow-up: seven additional mappings above are candidate tests pending runtime verification.
