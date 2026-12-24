@@ -27,6 +27,10 @@ These are not runtime-confirmed exploits or an exhaustive security review. Keep 
 | T14 | High | ManagerAndSettingsDefectsTest: omitted online booking flag becomes false; run 51600918781, both engines. Email assertion not reached. | Partial update preserves all omitted flags; independent tests per field. |
 | T15 | High | ManagerAndSettingsDefectsTest: injected override record insert failure returns HTTP 500 but cancellation persists; run 51600918781. | Reservation transition and required audit writes atomic; verify inventory/state policy separately. |
 | T16 | High | MediaIntegrityDefectsTest: surviving path reused after deletion for hotel and room images; run 51602176188. Content overwrite/deletion not separately demonstrated. | Unique storage keys, existing bytes unchanged, safe cleanup on failures and deletion. |
-| T17 | Medium (provisional) | SettingsController::updateSystem stores replacement then deletes old path even if identical. SystemLogoDefectTest pending. | Replacement retains valid stored bytes; no referenced object removed. |
+| T17 | Medium (provisional) | SettingsController::updateSystem stores replacement then deletes old path even if identical. SystemLogoDefectTest confirmed on both engines in run 51604314075: HTTP 200 followed by missing stored file. | Replacement retains valid stored bytes; no referenced object removed. |
 
-Runtime evidence uses synthetic fixtures. Priority proposals require independent review. T13–T16 confirmed as described, not fixed. T17 remains candidate.
+Runtime evidence uses synthetic fixtures. Priority proposals require independent review. T13–T17 confirmed as described, not fixed. All priorities remain subject to independent review.
+
+## Final evidence reconciliation
+
+T02: five ordinary cases (amount mismatch, currency mismatch, refunded state overwritten, intent-only HTTP 500, replay changes paid_at). T03: duplicate refund reaches fake provider twice in observed race. T05: duplicate webhook one success/one exception (one reservation, not duplicate reservation); mixed online/walk-in overlap also observed. T06: mocked unverified identity accepted for privileged account and exception diagnostic exposed; no real Google exploit established. T13–T17: T13, T14, T15, T17 each one and T16 two = six. All other T IDs remain source findings or unresolved policy questions. T04 external/local ambiguity not reproduced in a dedicated failure-after-success case. Public password reset revocation passes; T09 concerns superadmin reset. See final evidence ledger for precise case counts.

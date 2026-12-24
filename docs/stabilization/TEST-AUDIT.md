@@ -24,3 +24,10 @@ Run: composer install; configure a test-only APP_KEY and isolated database; php 
 Remaining: audit all controllers/migrations and tests around booking transitions, payment callbacks/replays/refunds, walk-in failure recovery, cancellation, date boundaries, pricing, account state enforcement, password reset, OAuth, tenant access by role, backups and reporting. Add reproducing regression tests for each confirmed defect in the fix commit; do not assert defective behavior as desired behavior. Preserve public API contracts except deliberate bug corrections.
 
 See [FIX-BACKLOG.md](FIX-BACKLOG.md).
+
+
+## Superseding execution status
+
+The preceding sections preserve the initial audit state, not the current candidate state. Run 51613062622 (tested commit 4eb9c775cfc28055f854bf49eabc5cffb17445d8): https://github.com/kidusmw/HRS_Backend/actions/runs/51613062622. SQLite and MySQL baseline 233 passed / 1230 assertions each. Ordinary regressions 20 failed / 53 assertions each. MySQL concurrency 4 failed / 52 assertions. 257 unique cases; 24 reproduced scenarios, not distinct bugs. 2618 primary suite assertions (excluding repeat coverage and mutation). Coverage SQLite baseline: 4139/5282 lines (78.36%), 1099/1758 branches (62.51%), 180/342 methods (52.63%), 54/122 classes (44.26%), 362/21416 paths (1.69%). Six selected mutants killed. Runtime API 112/112 method/URI pairs, no differences after HEAD exclusion. Both restore gates passed. Artifact https://github.com/kidusmw/HRS_Backend/actions/runs/51613062622/artifacts/17777764803 (limited retention).
+
+The complete candidate does contain two narrow production-affecting corrections: SQLite LENGTH vs MySQL CHAR_LENGTH in users phone migration; receptionist reporting date predicates changed to whereDate for both boundaries. Two factories corrected. No payment/security/inventory bug fixes. Full diff and original contract review required. Local dependency limitation was overcome using GitHub Actions. Pint not verified. See final handoff.

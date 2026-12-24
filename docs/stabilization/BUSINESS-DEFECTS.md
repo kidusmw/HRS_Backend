@@ -15,3 +15,7 @@ Baseline `956bef751c6c697a23d44701b0b6945da0299680`. "Confirmed" means source-le
 | B09 | High | [ReservationController::store](https://github.com/kidusmw/HRS_Backend/blob/956bef751c6c697a23d44701b0b6945da0299680/app/Http/Controllers/Api/Receptionist/ReservationController.php) checks overlap then creates reservation/payment with no common locking transaction in inspected source. | Concurrent walk-in and online requests cannot reserve same room/night; failure while saving payment leaves no orphan paid booking. Verify MySQL using independent connections. |
 
 Do not change booking policy or reporting semantics by assumption; resolve ambiguity using current client contracts and owner decisions.
+
+## Final evidence reconciliation
+
+B01, B03, B04, B06 and B09 each reproduced in ordinary regression; B05 reproduced in two ordinary cases (historical revenue drift and month-boundary allocation). B09 also involved in two observed race cases, one shared with T05. B02 and B08 require policy confirmation; B07 has source evidence but no dedicated recovery test. None fixed by the test audit. B04 is deletion of actual paid history in synthetic database, not merely a hypothetical cascade. See final evidence ledger.

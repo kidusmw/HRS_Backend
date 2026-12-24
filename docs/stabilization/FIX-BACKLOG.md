@@ -20,4 +20,9 @@ References: [Test audit](TEST-AUDIT.md), [Code slop](CODE-SLOP.md), [Business de
 
 ## Follow-up sequencing (proposed)
 
-Add T15 to batch 3 (transactional reservation changes), T13 to batch 4 (backup integrity), T14/T16/T17 to batch 4 (settings/media data integrity). Keep all open. T17 pending CI; severity and ordering are provisional. Original batches and acceptance criteria remain authoritative until independently reviewed. Do not confuse 21 reproduced scenarios with 21 distinct defects.
+Add T15 to batch 3 (transactional reservation changes), T13 to batch 4 (backup integrity), T14/T16/T17 to batch 4 (settings/media data integrity). Keep all open. T17 reproduced on both engines; severity and ordering are provisional. Original batches and acceptance criteria remain authoritative until independently reviewed. Do not confuse 24 reproduced scenarios with 24 distinct defects.
+
+
+## Proposed checkpoint correspondence
+
+CP01 = batch 0 (current; review pending); CP02 = batch 1; CP03 = batch 2; CP04 = batch 3 plus T15; CP05 = batch 4 plus T13/T14/T16/T17; CP06 = batch 5; CP07 = batch 6; CP08 = final stabilization verification. Dependencies override numbering: financial history and security risks must not be deferred merely for cosmetic ordering. No CP02 implementation or merge authorized by this handoff. Pint execution remains unverified; do not mass-format existing source. All 36 register entries (9 business, 17 technical, 10 code quality) remain open, with overlapping IDs, not 36 distinct proven defects.
