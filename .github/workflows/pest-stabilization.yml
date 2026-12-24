@@ -162,6 +162,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Generate scoped Pint proposal (temporary IR01-D evidence only)
+        if: matrix.suite == 'style'
+        run: |
+          vendor/bin/pint 'app/Http/Controllers/Api/Admin/UserController.php' 'app/Http/Controllers/Api/Auth/LoginController.php' 'app/Http/Controllers/Api/Auth/LogoutController.php' 'app/Http/Controllers/Api/Auth/PasswordResetController.php' 'app/Http/Controllers/Api/Auth/RegisterController.php' 'app/Http/Controllers/Api/Auth/VerifyEmailController.php' 'app/Http/Controllers/Api/Customer/Payments/ChapaPaymentController.php' 'app/Http/Controllers/Api/Receptionist/ReservationController.php' 'app/Http/Controllers/Api/Shared/ProfileController.php' 'app/Http/Controllers/Api/SuperAdmin/UserController.php' 'app/Http/Middleware/EnsureVerifiedAccount.php' 'app/Http/Middleware/RoleMiddleware.php' 'app/Models/User.php' 'app/Notifications/ResetPasswordNotification.php' 'app/Services/AuditLogger.php' 'app/Support/AuthenticatedCredential.php' 'bootstrap/app.php' 'config/app.php' 'database/migrations/2026_12_24_000001_add_google_subject_to_users_table.php' 'routes/api.php' 'tests/Concurrency/CredentialRaceTest.php' 'tests/Feature/Auth/AccountVerificationBoundaryTest.php' 'tests/Feature/Auth/CredentialLifecycleTest.php' 'tests/Feature/Auth/GoogleAuthenticationTest.php' 'tests/Feature/Auth/GoogleRedirectTest.php' 'tests/Feature/Auth/LogoutContractTest.php' 'tests/Feature/Auth/PrincipalIntegrityTest.php' 'tests/Feature/Payments/RefundOwnershipTest.php' 'tests/Feature/Receptionist/WalkInAccountIntegrityTest.php' 'tests/Feature/Receptionist/WalkInTest.php' 'tests/Feature/SuperAdmin/PasswordResetSecurityTest.php' 'tests/Feature/SuperAdmin/RecoveryDeliveryTest.php' 'tests/Feature/SuperAdmin/UserControllerTest.php' 'tests/Feature/SuperAdmin/UserUpdateIntegrityTest.php' 'tests/Regression/KnownDataIntegrityDefectsTest.php' 'tests/Regression/KnownPaymentDefectsTest.php' 'tests/Support/credential-race-worker.php'
+          python3 - <<'PY'
+          import base64, json, subprocess
+          from pathlib import Path
+          for name in subprocess.check_output(['git', 'diff', '--name-only', '-z'], text=True).split('\x00'):
+              if name:
+                  print('IR01_PINT_FILE ' + json.dumps({'path': name, 'content': base64.b64encode(Path(name).read_bytes()).decode()}))
+          PY
+          git restore --worktree -- .
       - name: Check Pint on PHP files changed from original baseline
         if: matrix.suite == 'style'
         run: |
