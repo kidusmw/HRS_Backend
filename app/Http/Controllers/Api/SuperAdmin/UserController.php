@@ -167,8 +167,8 @@ class UserController extends Controller
      */
     public function update(UpdateUserRequest $request, int $id)
     {
-        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $id) {
-            $user = User::findOrFail($id);
+        $response = DB::transaction(function () use ($request, $id) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
             $original = $user->getAttributes();
 
             $validated = $request->validated();
@@ -215,6 +215,9 @@ class UserController extends Controller
                 $user->password = $validated['password'];
             }
             $user->save();
+            if ($user->wasChanged('password')) {
+                $user->retireCredentials();
+            }
 
             // If role changed from ADMIN to non-ADMIN, clear primary_admin_id from all hotels
             if ($roleChanged && $oldRole === \App\Enums\UserRole::ADMIN && $user->role !== \App\Enums\UserRole::ADMIN) {
@@ -276,6 +279,12 @@ class UserController extends Controller
 
             return new UserResource($user);
         });
+
+        if ($response->resource->wasChanged('email')) {
+            $response->resource->sendEmailVerificationNotification();
+        }
+
+        return $response;
     }
 
     /**
@@ -384,7 +393,8 @@ class UserController extends Controller
     public function destroy(int $id)
     {
         try {
-            $user = User::findOrFail($id);
+            return DB::transaction(function () use ($id) {
+                $user = User::query()->lockForUpdate()->findOrFail($id);
             
             // Prevent deleting yourself
             if ($user->id === auth()->id()) {
@@ -419,6 +429,7 @@ class UserController extends Controller
             $user->delete();
 
             return response()->json(['message' => 'User deleted successfully']);
+            });
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             return response()->json([
                 'message' => 'User not found',
