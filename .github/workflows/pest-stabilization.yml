@@ -30,6 +30,8 @@ jobs:
             suite: restore
           - database: sqlite
             suite: mutation
+          - database: sqlite
+            suite: coverage
     services:
       mysql:
         image: mysql:8.0
@@ -79,7 +81,7 @@ jobs:
         with:
           php-version: "8.3"
           extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
-          coverage: none
+          coverage: ${{ matrix.suite == 'coverage' && 'xdebug' || 'none' }}
           tools: composer:v2
       - name: Prepare isolated application
         run: |
@@ -91,7 +93,7 @@ jobs:
       - name: Install locked dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Build existing frontend assets
-        if: matrix.suite == 'baseline'
+        if: matrix.suite == 'baseline' || matrix.suite == 'coverage'
         run: npm ci && npm run build
       - name: Clear cached config and verify database target
         run: |
@@ -115,3 +117,26 @@ jobs:
       - name: Check targeted mutation sensitivity
         if: matrix.suite == 'mutation'
         run: bash tests/Support/mutation-smoke.sh
+      - name: Measure baseline line and path coverage
+        if: matrix.suite == 'coverage'
+        env:
+          XDEBUG_MODE: coverage
+        run: |
+          mkdir -p build/cp01-coverage
+          php --ri xdebug
+          vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --path-coverage --coverage-clover=build/cp01-coverage/clover.xml --coverage-xml=build/cp01-coverage/xml --coverage-html=build/cp01-coverage/html --coverage-text=build/cp01-coverage/summary.txt
+          test -s build/cp01-coverage/clover.xml
+          test -s build/cp01-coverage/xml/index.xml
+          test -s build/cp01-coverage/summary.txt
+          cat build/cp01-coverage/summary.txt
+          python3 tests/Support/coverage-summary.py build/cp01-coverage
+          php artisan route:list --path=api --json > build/cp01-coverage/routes.json
+          python3 tests/Support/check-route-inventory.py build/cp01-coverage/routes.json
+      - name: Retain coverage and route evidence
+        if: matrix.suite == 'coverage' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cp01-baseline-coverage
+          path: build/cp01-coverage
+          if-no-files-found: error
+          retention-days: 14
