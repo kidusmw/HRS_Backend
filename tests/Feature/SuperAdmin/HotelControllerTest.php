@@ -24,7 +24,7 @@ it('lists hotels with pagination', function () {
     $response->assertStatus(200)
         ->assertJsonStructure([
             'data' => [
-                '*' => ['id', 'name', 'address', 'timezone'],
+                '*' => ['id', 'name', 'city', 'country', 'timezone'],
             ],
             'links',
             'meta',
@@ -47,7 +47,8 @@ it('filters hotels by search term', function () {
 it('creates a hotel', function () {
     $hotelData = [
         'name' => 'Test Hotel',
-        'address' => '123 Test Street',
+        'city' => 'New York',
+        'country' => 'United States',
         'phone' => '+1234567890',
         'email' => 'test@hotel.com',
         'timezone' => 'America/New_York',

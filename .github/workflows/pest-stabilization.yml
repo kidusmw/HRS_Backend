@@ -1,0 +1,163 @@
+name: Laravel Pest stabilization
+
+on:
+  push:
+    branches:
+      - stabilization/cp01-test-and-audit
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pest-stabilization-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pest:
+    name: Pest (${{ matrix.database }}, ${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, mysql]
+        suite: [baseline, regression]
+        include:
+          - database: mysql
+            suite: concurrency
+          - database: mysql
+            suite: restore
+          - database: mysql
+            suite: archive
+          - database: sqlite
+            suite: mutation
+          - database: sqlite
+            suite: coverage
+          - database: sqlite
+            suite: style
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-root
+          MYSQL_DATABASE: hrs_ci
+          MYSQL_USER: hrs_ci
+          MYSQL_PASSWORD: ci-only-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -pci-only-root"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      HRS_CONCURRENCY_TESTS: ${{ matrix.suite == 'concurrency' && '1' || '0' }}
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_URL: http://localhost
+      DB_CONNECTION: ${{ matrix.database }}
+      DB_DATABASE: ${{ matrix.database == 'sqlite' && ':memory:' || 'hrs_ci' }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_USERNAME: hrs_ci
+      DB_PASSWORD: ci-only-password
+      # Override the production Aiven CA path only for the disposable CI service.
+      MYSQL_ATTR_SSL_CA: ""
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      MAIL_FROM_ADDRESS: ci@example.test
+      FILESYSTEM_DISK: local
+      MEDIA_DISK: public
+      CHAPA_SECRET_KEY: fake-ci-key
+      CHAPA_WEBHOOK_SECRET: fake-ci-secret
+      CHAPA_BASE_URL: https://gateway.example.test/v1
+      GOOGLE_CLIENT_ID: fake-ci-client
+      GOOGLE_CLIENT_SECRET: fake-ci-secret
+      GOOGLE_REDIRECT_URI: http://localhost/api/auth/google/callback
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ matrix.suite == 'style' && '0' || '1' }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
+          coverage: ${{ matrix.suite == 'coverage' && 'xdebug' || 'none' }}
+          tools: composer:v2
+      - name: Prepare isolated application
+        run: |
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache
+          # Laravel and Pest may read these files even when all settings are process env.
+          printf "APP_ENV=testing\n" > .env
+          printf "APP_ENV=testing\n" > .env.testing
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Build existing frontend assets
+        if: matrix.suite == 'baseline' || matrix.suite == 'coverage'
+        run: npm ci && npm run build
+      - name: Clear cached config and verify database target
+        run: |
+          php artisan config:clear
+          php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); $connection = config("database.default"); $db = config("database.connections.".$connection.".database"); if (config("database.connections.".$connection.".url") || ($connection === "mysql" && ((string) config("database.connections.mysql.port") !== "3306" || config("database.connections.mysql.unix_socket")))) { exit(1); } if (($connection === "sqlite" && $db === ":memory:") || ($connection === "mysql" && $db === "hrs_ci" && config("database.connections.mysql.host") === "127.0.0.1")) { echo "Isolated database verified: $connection / $db\n"; } else { exit(1); }'
+      - name: Run normal Pest suite
+        if: matrix.suite == 'baseline'
+        run: vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+      - name: Run known-defect regressions (failures are visible)
+        if: matrix.suite == 'regression'
+        run: vendor/bin/pest tests/Regression --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+      - name: Run independent-process MySQL concurrency regressions
+        if: matrix.suite == 'concurrency'
+        run: vendor/bin/pest tests/Concurrency --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+      - name: Rehearse disposable MySQL dump and restore
+        if: matrix.suite == 'restore'
+        env:
+          HRS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          HRS_RESTORE_CI: "1"
+        run: bash tests/Support/mysql-restore-rehearsal.sh
+      - name: Rehearse actual application-generated backup archive
+        if: matrix.suite == 'archive'
+        env:
+          HRS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          HRS_RESTORE_CI: "1"
+          HRS_ARCHIVE_CI: "1"
+          BACKUP_DISK: local
+          APP_NAME: Laravel
+        run: bash tests/Support/application-archive-rehearsal.sh
+      - name: Check targeted mutation sensitivity
+        if: matrix.suite == 'mutation'
+        run: bash tests/Support/mutation-smoke.sh
+      - name: Measure baseline line and path coverage
+        if: matrix.suite == 'coverage'
+        env:
+          XDEBUG_MODE: coverage
+        run: |
+          mkdir -p build/cp01-coverage
+          php --ri xdebug
+          vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --path-coverage --coverage-clover=build/cp01-coverage/clover.xml --coverage-xml=build/cp01-coverage/xml --coverage-html=build/cp01-coverage/html --coverage-text=build/cp01-coverage/summary.txt
+          test -s build/cp01-coverage/clover.xml
+          test -s build/cp01-coverage/xml/index.xml
+          test -s build/cp01-coverage/summary.txt
+          cat build/cp01-coverage/summary.txt
+          python3 tests/Support/coverage-summary.py build/cp01-coverage
+          php artisan route:list --path=api --json > build/cp01-coverage/routes.json
+          python3 tests/Support/check-route-inventory.py build/cp01-coverage/routes.json
+      - name: Retain coverage and route evidence
+        if: matrix.suite == 'coverage' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cp01-baseline-coverage
+          path: build/cp01-coverage
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Check Pint on PHP files changed from original baseline
+        if: matrix.suite == 'style'
+        run: |
+          mapfile -d '' -t files < <(git diff --name-only -z --diff-filter=ACM 956bef751c6c697a23d44701b0b6945da0299680 HEAD -- '*.php')
+          test "${#files[@]}" -gt 0
+          vendor/bin/pint --test "${files[@]}"

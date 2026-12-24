@@ -1,0 +1,3 @@
+# CP01 evidence continuation
+
+Run https://github.com/kidusmw/HRS_Backend/actions/runs/51602176188 at 072445256f6e69bc01add6a67b13afe2aec0cbae: 210 baseline tests/1064 assertions per engine; 17 ordinary regressions/43 assertions per engine; four races/52 assertions; logical restore and targeted mutation passed. T16 confirmed two distinct records share a storage path, not separate proof of changed bytes. Latest follow-up adds 14 baseline candidates and one T17 regression candidate; 16 remaining explicit route declarations mapped. No production code changes. Real full backup positive path, broad mutation assessment, measured code coverage, route-list verification, consolidated independent review remain open. No merge.

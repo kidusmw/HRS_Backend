@@ -1,0 +1,5 @@
+# Restore semantic verification
+
+Run #7 (51597341604) at 4aca951: both normal suites 154 passed/741 assertions; 13 regressions failed on each engine, 4 concurrency regressions failed; mutation smoke passed. Restoration and payment relationship verification succeeded. Log diagnostics showed 76 differing source/restored column-definition lines, all differing in the reported pairs solely by explicit CHARACTER SET utf8mb4 before COLLATE utf8mb4_unicode_ci.
+
+The candidate verifier compares effective column/table metadata directly, then compares the entire ordered SQL dump byte-for-byte after narrowly normalizing only that redundant spelling in column definitions inside CREATE TABLE. It does not normalize row data, foreign keys, indexes or other SQL, and fails on any remaining difference. Comparator controls cover altered column type, collation and row data. No claim of restore PASS until CI runs. This is a synthetic MySQL logical restore, not proof of application-generated Spatie archive recovery. No production code changes.

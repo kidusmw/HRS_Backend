@@ -48,7 +48,7 @@ it('returns dashboard metrics for super admin', function () {
         ]);
 
     expect($response->json('hotels'))->toBe(3);
-    expect($response->json('totalBookings'))->toBeGreaterThanOrEqual(0);
+    expect($response->json('totalBookings'))->toBe(3);
 });
 
 it('requires authentication', function () {

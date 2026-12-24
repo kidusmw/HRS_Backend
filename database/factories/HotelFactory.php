@@ -18,7 +18,8 @@ class HotelFactory extends Factory
     {
         return [
             'name' => fake()->company() . ' Hotel',
-            'address' => fake()->address(),
+            'city' => fake()->city(),
+            'country' => fake()->country(),
             // Generate an E.164-like phone number: +{country}{nsn}
             // e.g. +2519XXXXXXXX
             'phone' => '+2519' . fake()->unique()->numberBetween(10000000, 99999999),

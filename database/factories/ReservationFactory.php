@@ -18,15 +18,15 @@ class ReservationFactory extends Factory
      */
     public function definition(): array
     {
-        $checkIn = fake()->dateTimeBetween('now', '+30 days');
-        $checkOut = fake()->dateTimeBetween($checkIn, '+7 days');
+        $checkIn = now()->startOfDay()->addDays(fake()->numberBetween(0, 30));
+        $checkOut = $checkIn->copy()->addDays(fake()->numberBetween(1, 7));
 
         return [
             'room_id' => Room::factory(),
             'user_id' => User::factory(),
             'check_in' => $checkIn,
             'check_out' => $checkOut,
-            'status' => fake()->randomElement(['pending', 'confirmed', 'cancelled', 'completed']),
+            'status' => fake()->randomElement(['pending', 'confirmed', 'cancelled', 'checked_out']),
             'guests' => fake()->numberBetween(1, 4),
             'special_requests' => fake()->optional()->sentence(),
         ];

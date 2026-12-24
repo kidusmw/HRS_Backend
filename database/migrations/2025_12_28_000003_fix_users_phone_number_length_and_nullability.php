@@ -23,8 +23,11 @@ return new class extends Migration
         }
 
         // Fail fast if any values exceed the intended max length.
+        $lengthExpression = DB::getDriverName() === 'sqlite'
+            ? 'LENGTH(phone_number)'
+            : 'CHAR_LENGTH(phone_number)';
         $tooLongCount = DB::table('users')
-            ->whereRaw('CHAR_LENGTH(phone_number) > 20')
+            ->whereRaw($lengthExpression . ' > 20')
             ->count();
 
         if ($tooLongCount > 0) {
