@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\DB;
+use App\Models\User;
 
 class PasswordResetController extends Controller
 {
@@ -37,7 +38,32 @@ class PasswordResetController extends Controller
 
         // Always return identical response to prevent user enumeration
         // Laravel's Password::sendResetLink() handles internal validation securely
-        Password::sendResetLink(['email' => $validated['email']]);
+        $delivery = DB::transaction(function () use ($validated) {
+            $user = User::where('email', $validated['email'])->lockForUpdate()->first();
+            if (! $user) {
+                return null;
+            }
+
+            $delivery = null;
+            Password::sendResetLink(['email' => $user->email], function ($recipient, $token) use (&$delivery) {
+                $delivery = [$recipient, $token];
+
+                return Password::RESET_LINK_SENT;
+            });
+
+            return $delivery;
+        });
+
+        // Deliver after releasing the account lock; keep the response generic.
+        if ($delivery !== null) {
+            try {
+                [$recipient, $token] = $delivery;
+                $recipient->sendPasswordResetNotification($token);
+            } catch (\Throwable $e) {
+                // Preserve the generic response, including transport failures.
+                // The broker's normal throttle governs a subsequent retry.
+            }
+        }
 
         // Increment rate limiter
         RateLimiter::hit($key, 300); // 5 minutes
@@ -64,26 +90,33 @@ class PasswordResetController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $status = Password::reset(
-            [
-                'email' => $validated['email'],
-                'password' => $validated['password'],
-                'password_confirmation' => $request->input('password_confirmation'),
-                'token' => $validated['token'],
-            ],
-            function ($user) use ($validated) {
-                // Update the user's password
-                $user->forceFill([
-                    'password' => Hash::make($validated['password']),
-                    'remember_token' => Str::random(60),
-                ])->save();
-
-                // Revoke all existing personal access tokens (Sanctum)
-                if (method_exists($user, 'tokens')) {
-                    $user->tokens()->delete();
-                }
+        $status = DB::transaction(function () use ($validated, $request) {
+            $user = User::where('email', $validated['email'])->lockForUpdate()->first();
+            if (! $user) {
+                return Password::INVALID_USER;
             }
-        );
+
+            return Password::reset(
+                [
+                    'email' => $validated['email'],
+                    'password' => $validated['password'],
+                    'password_confirmation' => $request->input('password_confirmation'),
+                    'token' => $validated['token'],
+                ],
+                function ($user) use ($validated) {
+                    // Update the user's password
+                    $user->forceFill([
+                        'password' => Hash::make($validated['password']),
+                        'remember_token' => Str::random(60),
+                    ])->save();
+
+                    // Revoke all existing personal access tokens (Sanctum)
+                    if (method_exists($user, 'tokens')) {
+                        $user->tokens()->delete();
+                    }
+                }
+            );
+        });
 
         if ($status === Password::PASSWORD_RESET) {
             return response()->json([

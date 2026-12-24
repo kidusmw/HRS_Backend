@@ -12,6 +12,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use App\Models\User;
+use Laravel\Sanctum\PersonalAccessToken;
+use Illuminate\Support\Facades\Password;
 
 class ProfileController extends Controller
 {
@@ -31,7 +33,7 @@ class ProfileController extends Controller
     public function update(UpdateProfileRequest $request): UserResource
     {
         $response = DB::transaction(function () use ($request) {
-            $user = User::query()->lockForUpdate()->findOrFail($request->user()->id);
+            $user = $this->lockedCurrentAccount($request);
             $validated = $request->validated();
 
             if (isset($validated['name'])) {
@@ -91,21 +93,38 @@ class ProfileController extends Controller
      */
     public function updatePassword(UpdatePasswordRequest $request): JsonResponse
     {
-        $user = $request->user();
-        $validated = $request->validated();
+        return DB::transaction(function () use ($request) {
+            $user = $this->lockedCurrentAccount($request);
+            $validated = $request->validated();
 
-        if (!Hash::check($validated['currentPassword'], $user->password)) {
+            if (! Hash::check($validated['currentPassword'], $user->password)) {
+                return response()->json([
+                    'message' => 'Current password is incorrect',
+                ], 422);
+            }
+
+            $user->password = $validated['newPassword'];
+            $user->save();
+            Password::deleteToken($user);
+
             return response()->json([
-                'message' => 'Current password is incorrect',
-            ], 422);
+                'message' => 'Password updated successfully',
+            ]);
+        });
+    }
+
+    private function lockedCurrentAccount(Request $request): User
+    {
+        $principal = $request->user();
+        $user = User::query()->lockForUpdate()->findOrFail($principal->id);
+        abort_unless($user->active && $user->hasVerifiedEmail(), 403);
+
+        if ($request->headers->has('Authorization')) {
+            $token = $principal->currentAccessToken();
+            abort_unless($token instanceof PersonalAccessToken
+                && $user->tokens()->whereKey($token->getKey())->exists(), 401);
         }
 
-        $user->password = $validated['newPassword'];
-        $user->save();
-
-        return response()->json([
-            'message' => 'Password updated successfully',
-        ]);
+        return $user;
     }
 }
-
