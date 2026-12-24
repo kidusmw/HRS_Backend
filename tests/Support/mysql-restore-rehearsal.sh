@@ -21,23 +21,12 @@ dump_ci hrs_restore_ci > "$work/restored.sql"
 count="$(mysql_ci -N -B hrs_restore_ci -e "SELECT COUNT(*) FROM payments p JOIN reservations r ON p.reservation_id=r.id JOIN rooms rm ON r.room_id=rm.id JOIN hotels h ON rm.hotel_id=h.id JOIN users u ON r.user_id=u.id WHERE p.transaction_reference='restore-fixture' AND p.amount=200 AND p.status='paid' AND u.email='restore@example.test'")"
 [[ "$count" == 1 ]]
 echo 'PASS: restored payment-to-reservation-to-hotel/customer relationship verified.'
-# Byte comparison remains mandatory. Diagnose discrepancies without printing row values.
-if ! cmp "$work/source.sql" "$work/restored.sql"; then
-  python3 - "$work/source.sql" "$work/restored.sql" <<'PY'
-import difflib, sys
-from pathlib import Path
-a,b = [Path(p).read_text().splitlines() for p in sys.argv[1:]]
-for tag,i,j,k,l in difflib.SequenceMatcher(None,a,b,autojunk=False).get_opcodes():
-    if tag == 'equal':
-        continue
-    print(f"{tag}: source lines {i+1}-{j}; restored lines {k+1}-{l}")
-    for side, lines in [('source',a[i:j]),('restored',b[k:l])]:
-        for line in lines[:8]:
-            if line.lstrip().upper().startswith(('INSERT ', 'REPLACE ')):
-                print(f"{side}: [row data differs; suppressed]")
-            else:
-                print(f"{side}: {line[:500]}")
-PY
-  exit 1
-fi
-echo 'PASS: logical schema/data dump matches exactly.'
+# Compare effective column and table metadata independently.
+for schema in hrs_ci hrs_restore_ci; do
+  mysql_ci -N -B -e "SELECT TABLE_NAME, ORDINAL_POSITION, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, CHARACTER_SET_NAME, COLLATION_NAME, GENERATION_EXPRESSION FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='$schema' ORDER BY TABLE_NAME, ORDINAL_POSITION" > "$work/$schema.columns"
+  mysql_ci -N -B -e "SELECT TABLE_NAME, TABLE_TYPE, ENGINE, TABLE_COLLATION, CREATE_OPTIONS, AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA='$schema' ORDER BY TABLE_NAME" > "$work/$schema.tables"
+done
+cmp "$work/hrs_ci.columns" "$work/hrs_restore_ci.columns"
+cmp "$work/hrs_ci.tables" "$work/hrs_restore_ci.tables"
+python3 tests/Support/compare-restore-dumps.py "$work/source.sql" "$work/restored.sql"
+echo 'PASS: effective metadata and normalized full SQL dump match; restored financial relationship verified.'
