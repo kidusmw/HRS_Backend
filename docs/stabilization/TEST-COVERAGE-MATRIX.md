@@ -31,3 +31,7 @@ Executable regression candidates: B01 refund ownership; B03 alternate room; B06 
 Concurrency remains a distinct gate: require independent committed connections/processes and deterministic synchronization for two online requests, online vs walk-in, duplicate webhook, duplicate refund; assert persisted financial and inventory invariants. SQLite, a single RefreshDatabase transaction, sequential requests, and mocked locks cannot prove concurrency. Do not run against production or real payment provider. Do not add dependencies or CI workflows without review.
 
 No Composer or vendor dependencies available here; no runtime results, measured coverage or mutation score. This is a domain coverage matrix, not exhaustive endpoint coverage. Continue reviewing remaining sources before declaring CP01 complete.
+
+## Current follow-up
+
+Run #5 at b6c0566: MySQL 138 passed; SQLite 137 passed and one reporting failure; 10 named regressions failed on both; four MySQL concurrency cases reproduced again. Date-aware reporting correction, logical database restore rehearsal and one targeted mutation smoke are added at c38d61b, pending CI verification. See [additional gates](RESTORE-AND-MUTATION-GATES.md) and [route inventory](API-ROUTE-INVENTORY.md). 112 declared routes, 44 candidate mappings, 68 unmapped; not measured coverage. Independent review and actual full-backup artifact restoration remain open.
