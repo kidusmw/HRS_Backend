@@ -26,7 +26,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | PUT | `/api/profile/password` | Feature/Auth/ProfilePasswordTest.php |
 | POST | `/api/customer/reservation-intents` | Feature/Customer/ReservationIntentTest.php; Feature/Payments/CheckoutInitiationTest.php |
 | GET | `/api/customer/payments/status` | Feature/Payments/ChapaFulfillmentTest.php |
-| POST | `/api/customer/payments/{paymentId}/refund` | Regression/KnownPaymentDefectsTest.php (foreign-owner defect); Feature/Payments/RefundEligibilityTest.php (direct action positive); Regression/RefundOutcomeDefectsTest.php (pending CI) |
+| POST | `/api/customer/payments/{paymentId}/refund` | Feature/Payments/RefundOwnershipTest.php (B01 candidate HTTP positive/denial); Feature/Payments/RefundEligibilityTest.php (direct action positive); Regression/RefundOutcomeDefectsTest.php (T03) |
 | GET | `/api/customer/reservations` | Feature/Customer/ReservationOwnershipTest.php |
 | GET | `/api/customer/reviews/mine` | Feature/Customer/HotelReviewTest.php |
 | POST | `/api/customer/reviews` | Feature/Customer/HotelReviewTest.php |

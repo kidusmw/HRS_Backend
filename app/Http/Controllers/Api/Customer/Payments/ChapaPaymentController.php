@@ -105,6 +105,19 @@ class ChapaPaymentController extends Controller
             ], 422);
         }
 
+        // A customer may refund only a payment linked to their own booking.
+        // If both links exist, both must agree; an absent or broken link
+        // cannot establish ownership. Return the same 404 as a missing ID.
+        $userId = $request->user()->id;
+        $payment = Payment::with(['reservation', 'reservationIntent'])->find($paymentId);
+
+        if (! $payment
+            || (! $payment->reservation_id && ! $payment->reservation_intent_id)
+            || ($payment->reservation_id && $payment->reservation?->user_id !== $userId)
+            || ($payment->reservation_intent_id && $payment->reservationIntent?->user_id !== $userId)) {
+            return response()->json(['message' => 'Payment not found'], 404);
+        }
+
         $dto = new RefundChapaPaymentRequestDto(
             paymentId: $paymentId,
             reason: $request->input('reason'),

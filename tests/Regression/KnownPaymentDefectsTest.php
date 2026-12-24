@@ -21,21 +21,6 @@ beforeEach(function () {
     Http::preventStrayRequests();
 });
 
-it('B01 denies a non-owner refund before any provider call', function () {
-    $reservation = Reservation::factory()->create(['total_amount' => 100, 'status' => 'confirmed', 'payment_status' => PaymentStatus::PAID]);
-    $payment = Payment::create(['reservation_id' => $reservation->id, 'amount' => 100, 'currency' => 'ETB',
-        'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::PAID, 'paid_at' => now(), 'transaction_reference' => 'foreign-refund']);
-    Http::fake([
-        'https://gateway.example.test/v1/transaction/refund' => Http::response(['data' => ['status' => 'refunded']]),
-    ]);
-    $response = $this->actingAs(User::factory()->create(), 'sanctum')
-        ->postJson("/api/customer/payments/{$payment->id}/refund", ['reason' => 'Test']);
-    Http::assertNothingSent();
-    expect($response->status())->toBeIn([403, 404])
-        ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
-        ->and($reservation->fresh()->payment_status)->toBe(PaymentStatus::PAID);
-});
-
 it('B06 preserves a pending intent for a pending provider result', function () {
     config(['services.chapa.webhook_secret' => 'test-secret']);
     $hotel = Hotel::factory()->create();

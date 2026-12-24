@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - stabilization/cp01-test-and-audit
+      - stabilization/cp02-security
   workflow_dispatch:
 
 permissions:
