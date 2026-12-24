@@ -16,3 +16,9 @@ Baseline `956bef751c6c697a23d44701b0b6945da0299680`. Findings are code evidence,
 | S10 | Medium | [AvailabilityController::show](https://github.com/kidusmw/HRS_Backend/blob/956bef751c6c697a23d44701b0b6945da0299680/app/Http/Controllers/Api/Customer/AvailabilityController.php): overlap predicate repeated in SQL and PHP, loads all matching reservations; similar predicates in intent and webhook. | Use one verified interval rule after B02, avoid duplicate processing; test date boundaries and query count. |
 
 No mass formatting/refactoring, dependency upgrades or Rust changes are authorized by this audit.
+
+## CP01-R01 addition
+
+| ID | Severity proposed | Evidence | Acceptance |
+|---|---|---|---|
+| S11 | High | F02 Receptionist/ReservationController.php:135 and invalid-payment log include full request, including guest contact and special requests. Source-confirmed logging scope, not proof of external disclosure. | CP02: minimize/redact guest and credential data, preserve operational correlation, test synthetic sensitive values in logs; coordinate T08/T18. |

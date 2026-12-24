@@ -53,3 +53,7 @@ Read exact logs before accepting each assertion; later assertions after first fa
 ## Author status
 
 All execution gates requested for this bounded round passed except intentionally red defect suites. This is not independent approval. Historical evidence docs remain as dated records; this consolidated handoff supersedes their old pending labels. No further test expansion without review finding or fix-stage need. Formal closure and merge require owner authorization.
+
+## Independent revision
+
+REQUEST_CHANGES at 33b07e00b8892b8749ed20df1d0a573be611d9b1. Prior evidence accepted but cannot establish revised behavior. CP01-REVISION-01.md supersedes the review candidate and execution status above. HOLD until revised immutable candidate and exact CI evidence independently reviewed. No merge or CP02.

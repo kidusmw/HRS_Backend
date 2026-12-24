@@ -34,3 +34,17 @@ Runtime evidence uses synthetic fixtures. Priority proposals require independent
 ## Final evidence reconciliation
 
 T02: five ordinary cases (amount mismatch, currency mismatch, refunded state overwritten, intent-only HTTP 500, replay changes paid_at). T03: duplicate refund reaches fake provider twice in observed race. T05: duplicate webhook one success/one exception (one reservation, not duplicate reservation); mixed online/walk-in overlap also observed. T06: mocked unverified identity accepted for privileged account and exception diagnostic exposed; no real Google exploit established. T13–T17: T13, T14, T15, T17 each one and T16 two = six. All other T IDs remain source findings or unresolved policy questions. T04 external/local ambiguity not reproduced in a dedicated failure-after-success case. Public password reset revocation passes; T09 concerns superadmin reset. See final evidence ledger for precise case counts.
+
+## CP01-R01 additions (F02, F03, F06)
+
+Source at reviewed SHA 33b07e00b8892b8749ed20df1d0a573be611d9b1. New priorities proposed; new runtime tests pending.
+
+| ID | Priority | Evidence and risk | Acceptance / stage |
+|---|---|---|---|
+| T18 | High | Receptionist/ReservationController.php:217–251 globally looks up guest by email, mutates name/phone without role or hotel restriction, verifies new email merely from contact input. Source-confirmed. | CP02: no mutation or silent association of unrelated privileged accounts; no unearned verification; define authorized customer association; foreign admin/manager and new email regression. |
+| T03 extension | Critical (existing) | ChapaClient.php:138–163 defaults missing status to refunded; RefundChapaPaymentAction.php:45–65 ignores DTO. HTTP 200 can carry failed/pending/missing status. Source-confirmed; actual provider contract unverified. | CP03: known provider outcome before local terminal refund; reconcile ambiguous state and external-success/local-failure. Synthetic failed/pending/missing tests. |
+| T19 | High | InitiatePaymentForIntentAction.php:27–33 checks pending not expires_at. Source observation; expiry policy unresolved. | CP03: authoritative clock, expiry and boundary policy; no provider call for ineligible intent. |
+| T20 | High | HandleChapaWebhookAction.php:79–96 compares float tolerance against intent, not independently against stored payment. Exact monetary contract unresolved. | CP03: provider/intent/payment reference, amount and currency reconciliation in minor units under agreed rounding; boundary/mismatch tests. |
+| T21 | High | Reservation.php:100–126 sums qualifying amounts without currency discrimination; refunded-only recalculation pending conflicts with explicit refunded state. Policy unresolved. | CP03: currency consistency, refunded/partial settlement and transition semantics; mixed currency, minor-unit and refund recalculation tests. |
+
+T08 credential logging must receive early CP02 regression. F06 obligations are source/policy findings, not executed defect scenarios. T18 request-data logging also tracked under S11.

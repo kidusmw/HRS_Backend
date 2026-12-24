@@ -18,7 +18,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/customer/hotels/{hotelId}/availability` | Feature/Customer/AvailabilityTest.php |
 | GET | `/api/customer/hotels/{hotelId}/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/customer/hotels/{hotelId}/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php |
-| POST | `/api/webhooks/chapa` | Feature/Payments/ChapaWebhookTest.php |
+| POST | `/api/webhooks/chapa` | Feature/Payments/ChapaWebhookTest.php (HTTP signature denial); Feature/Payments/ChapaFulfillmentTest.php (direct action positive) |
 | GET | `/api/payments/chapa/verify` | Feature/Payments/PublicVerifyValidationTest.php; Feature/Payments/PaymentVerificationTest.php; Regression/PublicVerifyDefectsTest.php; Regression/VerificationReplayDefectsTest.php |
 | POST | `/api/logout` | Feature/Auth/BearerProfileTest.php |
 | GET | `/api/profile` | Feature/Auth/BearerProfileTest.php |
@@ -26,7 +26,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | PUT | `/api/profile/password` | Feature/Auth/ProfilePasswordTest.php |
 | POST | `/api/customer/reservation-intents` | Feature/Customer/ReservationIntentTest.php; Feature/Payments/CheckoutInitiationTest.php |
 | GET | `/api/customer/payments/status` | Feature/Payments/ChapaFulfillmentTest.php |
-| POST | `/api/customer/payments/{paymentId}/refund` | Regression/KnownPaymentDefectsTest.php |
+| POST | `/api/customer/payments/{paymentId}/refund` | Regression/KnownPaymentDefectsTest.php (foreign-owner defect); Feature/Payments/RefundEligibilityTest.php (direct action positive); Regression/RefundOutcomeDefectsTest.php (pending CI) |
 | GET | `/api/customer/reservations` | Feature/Customer/ReservationOwnershipTest.php |
 | GET | `/api/customer/reviews/mine` | Feature/Customer/HotelReviewTest.php |
 | POST | `/api/customer/reviews` | Feature/Customer/HotelReviewTest.php |
@@ -34,14 +34,14 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/admin/dashboard/metrics` | Feature/Reports/RoleDashboardTest.php |
 | GET | `/api/admin/users` | Feature/Admin/StaffManagementTest.php |
 | POST | `/api/admin/users` | Feature/Admin/StaffManagementTest.php |
-| GET | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign tenant denial) |
-| PUT | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign tenant denial) |
-| DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign tenant denial) |
+| GET | `/api/admin/users/{id}` | Feature/Admin/StaffManagementTest.php (HTTP positive); Feature/Auth/RoleAccessTest.php (foreign denial) |
+| PUT | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (HTTP foreign denial only) |
+| DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (HTTP foreign denial only) |
 | GET | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | POST | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
-| GET | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php |
-| PUT | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php |
-| DELETE | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php |
+| GET | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial only) |
+| PUT | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial only) |
+| DELETE | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial and confirmed protection only); Regression/RoomHistoryDefectsTest.php (pending CI retention invariant) |
 | GET | `/api/admin/payments` | Feature/Admin/PaymentIsolationTest.php |
 | GET | `/api/admin/payments/{id}` | Feature/Admin/PaymentIsolationTest.php |
 | GET | `/api/admin/logs` | Feature/Admin/AuditLogIsolationTest.php |
@@ -83,7 +83,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/receptionist/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/receptionist/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/receptionist/reservations` | Feature/Receptionist/RoomOperationsTest.php |
-| POST | `/api/receptionist/reservations` | Feature/Receptionist/WalkInTest.php; Regression/KnownDataIntegrityDefectsTest.php; Concurrency/InventoryAndPaymentRaceTest.php |
+| POST | `/api/receptionist/reservations` | Feature/Receptionist/WalkInTest.php; Regression/KnownDataIntegrityDefectsTest.php; Regression/WalkInAccountIntegrityDefectsTest.php (pending CI); Concurrency/InventoryAndPaymentRaceTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/confirm` | Feature/Receptionist/ReservationLifecycleTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/cancel` | Feature/Receptionist/ReservationLifecycleTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/check-in` | Feature/Receptionist/ReservationLifecycleTest.php |
@@ -105,9 +105,9 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | DELETE | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Regression/KnownDataIntegrityDefectsTest.php (delete) |
 | GET | `/api/super_admin/logs` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
 | GET | `/api/super_admin/logs/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
-| POST | `/api/super_admin/backups/full` | Feature/SuperAdmin/BackupAuthorizationTest.php (denial); Support/create-application-archive.php (service-level positive, not HTTP) |
+| POST | `/api/super_admin/backups/full` | Feature/SuperAdmin/BackupAuthorizationTest.php (HTTP denial only); Support/create-application-archive.php (service-level positive, not HTTP) |
 | POST | `/api/super_admin/backups/hotel/{hotelId}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
-| GET | `/api/super_admin/backups` | Feature/SuperAdmin/BackupAuthorizationTest.php (denial) |
+| GET | `/api/super_admin/backups` | Feature/SuperAdmin/BackupAuthorizationTest.php (HTTP denial only) |
 | GET | `/api/super_admin/backups/{id}/download` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
 | GET | `/api/super_admin/settings/system` | Feature/SuperAdmin/SettingsOperationsTest.php |
 | PUT | `/api/super_admin/settings/system` | Feature/SuperAdmin/SettingsOperationsTest.php |
@@ -119,3 +119,5 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 
 
 Final reconciliation: all mapped test files have executed in their respective suites; this is not proof each mapped route was positively exercised. Full backup and global backup list HTTP positive coverage remain gaps; archive rehearsal invokes actual service only. See [final handoff](CP01-REVIEW-HANDOFF.md).
+
+F07: nine pairs lack demonstrated successful HTTP behavior: webhook, refund, staff PUT/DELETE, room GET/PUT/DELETE, global backup GET/full POST. Defect-triggering success is not an accepted positive oracle. Carry positives into relevant fix checkpoints. Prior 112/112 runtime match remains accepted, revised CI pending.

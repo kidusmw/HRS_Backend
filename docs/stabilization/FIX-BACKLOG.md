@@ -26,3 +26,19 @@ Add T15 to batch 3 (transactional reservation changes), T13 to batch 4 (backup i
 ## Proposed checkpoint correspondence
 
 CP01 = batch 0 (current; review pending); CP02 = batch 1; CP03 = batch 2; CP04 = batch 3 plus T15; CP05 = batch 4 plus T13/T14/T16/T17; CP06 = batch 5; CP07 = batch 6; CP08 = final stabilization verification. Dependencies override numbering: financial history and security risks must not be deferred merely for cosmetic ordering. No CP02 implementation or merge authorized by this handoff. Pint execution remains unverified; do not mass-format existing source. All 36 register entries (9 business, 17 technical, 10 code quality) remain open, with overlapping IDs, not 36 distinct proven defects.
+
+## CP01-R01 superseding disposition
+
+42 overlapping register entries (10 business, 21 technical, 11 quality), not distinct proven bugs. B04/T03 extended without new IDs. All open; revised CI pending.
+
+| CP | Required carry-forward |
+|---|---|
+| CP02 | B01, T01, T06–T09, T18, S11; early T08 credential audit regression; token expiry, principal integrity, OAuth binding and verification; staff positive HTTP mutations. |
+| CP03 | T02–T05, B06–B07, T19–T21; provider outcome, minor units, currency, expiry, stale delivery, public verify vs webhook, durable external/local recovery, positive webhook/refund HTTP. |
+| CP04 | B02/B03/B08/B09/B10, S10, T15; distinct online competitors, guest count, quote/capacity/date policy, loser outcomes, unavailable-inventory error contract, room detail/update positives. |
+| CP05 | B04 hotel AND room retention prerequisite, S05, T10/T12–T14/T16/T17; room deletion, staff relationships, backup list/full positives, strict archive entry names and target-scoped restore privileges. |
+| CP06 | B05, S03/S04/S07/S08, T11; historical revenue, migration upgrades and query performance. |
+| CP07 | S01/S02/S06/S09, related duplicate findings. |
+| CP08 | Remaining source review and final stabilization verification. |
+
+No application fixes or merge in CP01 revision.
