@@ -57,8 +57,8 @@ use App\Http\Controllers\Api\SystemSettingsController;
  */
 Route::post('/register', [RegisterController::class, 'register']);
 Route::post('/login', [LoginController::class, 'login']);
-Route::get('/auth/google/redirect', [LoginController::class, 'redirectToGoogle'])->name('google.redirect');
-Route::get('/auth/google/callback', [LoginController::class, 'handleGoogleCallback'])->name('google.callback');
+Route::get('/auth/google/redirect', [LoginController::class, 'redirectToGoogle'])->middleware('web')->block(10, 10)->name('google.redirect');
+Route::get('/auth/google/callback', [LoginController::class, 'handleGoogleCallback'])->middleware('web')->block(10, 10)->name('google.callback');
 
 // Public system settings (for favicon/title, etc.)
 Route::get('/system/settings', SystemSettingsController::class);
