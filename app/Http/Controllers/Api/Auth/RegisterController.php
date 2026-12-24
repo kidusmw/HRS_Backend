@@ -40,15 +40,9 @@ class RegisterController extends Controller
         // Always send verification email (works in all environments)
         $user->sendEmailVerificationNotification();
 
-        // Issue granular abilities for customers
-        $abilities = ['reservation.create', 'reservation.read', 'profile.update'];
-        $token = $user->createToken('auth_token', $abilities)->plainTextToken;
-
         return response()->json([
             'message' => 'User registered successfully',
             'user' => $user,
-            'access_token' => $token,
-            'token_type' => 'Bearer',
         ], 201);
     }
 }
