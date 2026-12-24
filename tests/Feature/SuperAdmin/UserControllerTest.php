@@ -3,7 +3,8 @@
 use App\Models\User;
 use App\Models\Hotel;
 use App\Enums\UserRole;
-use App\Notifications\PasswordResetByAdminNotification;
+use App\Notifications\ResetPasswordNotification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -153,7 +154,7 @@ it('deactivates a user', function () {
     expect($user->fresh()->active)->toBeFalse();
 });
 
-it('resets a user password without returning the new password in the API', function () {
+it('initiates password recovery without returning credentials in the API', function () {
     Notification::fake();
     $user = User::factory()->create();
     $oldHash = $user->password;
@@ -166,8 +167,8 @@ it('resets a user password without returning the new password in the API', funct
         ->assertJsonMissingPath('password');
     
     expect($user->fresh()->password)->not->toBe($oldHash);
-    Notification::assertSentTo($user, PasswordResetByAdminNotification::class,
-        fn ($notification) => Hash::check($notification->newPassword, $user->fresh()->password));
+    Notification::assertSentTo($user, ResetPasswordNotification::class,
+        fn ($notification) => Password::tokenExists($user, $notification->token));
 });
 
 it('requires authentication to access users', function () {
