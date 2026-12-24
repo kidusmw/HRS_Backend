@@ -132,3 +132,42 @@ it('consumes browser state so callback replay cannot exchange another code', fun
     expect(User::count())->toBe(1);
     $this->assertDatabaseCount('personal_access_tokens', 1);
 });
+
+it('IR01 F05 consumes state in the same browser session with provider responses still available', function () {
+    $handler = oauthProvider();
+    // Leave a second complete successful exchange available; a replay must
+    // not depend on an exhausted mock queue or an exception from the provider.
+    $handler->append(
+        new Response(200, ['Content-Type' => 'application/json'], json_encode(['access_token' => 'second-synthetic-token', 'expires_in' => 3600])),
+        new Response(200, ['Content-Type' => 'application/json'], json_encode([
+            'sub' => '123456789012345678901', 'name' => 'Test Customer',
+            'email' => 'google@example.test', 'email_verified' => true,
+        ]))
+    );
+    $redirect = $this->getJson('/api/auth/google/redirect')->assertOk();
+    parse_str(parse_url($redirect->json('redirect_url'), PHP_URL_QUERY), $query);
+    $state = $query['state'];
+    $cookieName = config('session.cookie');
+    $sessionId = $redirect->getCookie($cookieName)->getValue();
+    $redirect->assertSessionHas('state', $state)->assertSessionHas('google_oauth_started_at');
+    expect($sessionId)->toBe(session()->getId())->and($handler->count())->toBe(4);
+
+    $uri = '/api/auth/google/callback?'.http_build_query(['state' => $state, 'code' => 'synthetic-code']);
+    $callback = $this->withCookie($cookieName, $sessionId)->withCredentials()->getJson($uri)->assertOk();
+    $callback->assertSessionMissing('state')->assertSessionMissing('google_oauth_started_at');
+    expect($callback->getCookie($cookieName)->getValue())->toBe($sessionId)
+        ->and(session()->getId())->toBe($sessionId)
+        ->and($handler->count())->toBe(2);
+    $user = User::where('email', 'google@example.test')->sole();
+    $before = $user->tokens()->get()->map->getRawOriginal()->all();
+
+    Auth::forgetGuards();
+    $replay = $this->withCookie($cookieName, $sessionId)->withCredentials()->getJson($uri)
+        ->assertBadRequest()->assertJsonMissingPath('access_token');
+    $replay->assertSessionMissing('state')->assertSessionMissing('google_oauth_started_at');
+    expect($replay->getCookie($cookieName)->getValue())->toBe($sessionId)
+        ->and(session()->getId())->toBe($sessionId)
+        ->and($handler->count())->toBe(2)
+        ->and(User::count())->toBe(1)
+        ->and($user->tokens()->get()->map->getRawOriginal()->all())->toBe($before);
+});
