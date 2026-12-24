@@ -6,14 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Profile\UpdatePasswordRequest;
 use App\Http\Requests\Profile\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
+use App\Models\User;
 use App\Support\Media;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
-use App\Models\User;
-use Laravel\Sanctum\PersonalAccessToken;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class ProfileController extends Controller
 {
@@ -49,7 +49,7 @@ class ProfileController extends Controller
             }
 
             // Remove existing avatar if requested
-            if (!empty($validated['removeAvatar']) && $user->avatar_path) {
+            if (! empty($validated['removeAvatar']) && $user->avatar_path) {
                 Media::deleteIfPresent($user->avatar_path);
                 $user->avatar_path = null;
             }

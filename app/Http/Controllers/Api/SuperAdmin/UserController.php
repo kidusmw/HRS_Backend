@@ -2,14 +2,14 @@
 
 namespace App\Http\Controllers\Api\SuperAdmin;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\User;
 use App\Enums\UserRole;
-use App\Http\Resources\UserResource;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\SuperAdmin\StoreUserRequest;
 use App\Http\Requests\SuperAdmin\UpdateUserRequest;
+use App\Http\Resources\UserResource;
+use App\Models\User;
 use App\Services\AuditLogger;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -18,16 +18,16 @@ class UserController extends Controller
 {
     /**
      * Get all users
-     * @param Request $request
+     *
      * @return \Illuminate\Http\JsonResponse
-     * 
+     *
      * This method returns a paginated list of users.
      * The users are filtered by the following criteria:
      * - Search by name or email
      * - Filter by role
      * - Filter by hotel
      * - Filter by active status
-     * 
+     *
      * The users are sorted by the following criteria:
      * - Name
      */
@@ -38,13 +38,13 @@ class UserController extends Controller
         if ($search = $request->string('search')->toString()) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
+                    ->orWhere('email', 'like', "%{$search}%");
             });
         }
 
         if ($role = $request->string('role')->toString()) {
             // Normalize super_admin to superadmin for enum
-            $roleEnum = match($role) {
+            $roleEnum = match ($role) {
                 'super_admin' => UserRole::SUPERADMIN,
                 default => UserRole::tryFrom($role),
             };
@@ -57,7 +57,7 @@ class UserController extends Controller
             $query->where('hotel_id', $hotelId);
         }
 
-        if (!is_null($request->input('active'))) {
+        if (! is_null($request->input('active'))) {
             $query->where('active', filter_var($request->input('active'), FILTER_VALIDATE_BOOLEAN));
         }
 
@@ -65,18 +65,21 @@ class UserController extends Controller
         // If per_page is 0 or a very large number, get all users (for frontend pagination)
         if ($perPage === 0 || $perPage > 10000) {
             $users = $query->get();
+
             return UserResource::collection($users);
         }
-        
+
         $users = $query->paginate($perPage);
+
         return UserResource::collection($users);
     }
 
     /**
      * Create a new user
-     * @param Request $request
+     *
+     * @param  Request  $request
      * @return \Illuminate\Http\JsonResponse
-     * 
+     *
      * This method creates a new user.
      * The user is created with the following data:
      * - Name
@@ -85,7 +88,7 @@ class UserController extends Controller
      * - Role
      * - Hotel ID
      * - Active status
-     * 
+     *
      * The password is generated if not provided.
      * The email is verified at the time of creation.
      * The user is returned in the response.
@@ -115,11 +118,11 @@ class UserController extends Controller
         $validated['email_verified_at'] = now();
 
         $user = User::create($validated);
-        
+
         // If user is an admin and assigned to a hotel, sync with hotel's primary_admin_id
         if ($user->role === \App\Enums\UserRole::ADMIN && $user->hotel_id) {
             $hotel = \App\Models\Hotel::find($user->hotel_id);
-            if ($hotel && !$hotel->primary_admin_id) {
+            if ($hotel && ! $hotel->primary_admin_id) {
                 // If hotel has no primary admin, make this user the primary admin
                 $hotel->primary_admin_id = $user->id;
                 $hotel->save();
@@ -134,25 +137,25 @@ class UserController extends Controller
 
     /**
      * Get a user by ID
-     * @param int $id
+     *
      * @return \Illuminate\Http\JsonResponse
-     * 
+     *
      * This method returns a user by ID.
      * The user is returned in the response.
      */
     public function show(int $id)
     {
         $user = User::with('hotel')->findOrFail($id);
+
         return new UserResource($user);
     }
 
-
     /**
      * Update a user
-     * @param Request $request
-     * @param int $id
+     *
+     * @param  Request  $request
      * @return \Illuminate\Http\JsonResponse
-     * 
+     *
      * This method updates a user.
      * The user is updated with the following data:
      * - Name
@@ -161,7 +164,7 @@ class UserController extends Controller
      * - Role
      * - Hotel ID
      * - Active status
-     * 
+     *
      * The password is updated if provided.
      * The user is returned in the response.
      */
@@ -256,7 +259,7 @@ class UserController extends Controller
 
                     // If user is assigned to a new hotel, make them the primary admin if no primary admin exists
                     $newHotel = \App\Models\Hotel::find($newHotelIdInt);
-                    if ($newHotel && !$newHotel->primary_admin_id) {
+                    if ($newHotel && ! $newHotel->primary_admin_id) {
                         $newHotel->primary_admin_id = $user->id;
                         $newHotel->save();
                     }
@@ -267,7 +270,7 @@ class UserController extends Controller
             if ($roleChanged && $oldRole !== \App\Enums\UserRole::ADMIN && $user->role === \App\Enums\UserRole::ADMIN && $user->hotel_id) {
                 // User just became an admin and has a hotel assignment
                 $hotel = \App\Models\Hotel::find($user->hotel_id);
-                if ($hotel && !$hotel->primary_admin_id) {
+                if ($hotel && ! $hotel->primary_admin_id) {
                     // If hotel has no primary admin, make this user the primary admin
                     $hotel->primary_admin_id = $user->id;
                     $hotel->save();
@@ -289,9 +292,9 @@ class UserController extends Controller
 
     /**
      * Activate a user
-     * @param int $id
+     *
      * @return \Illuminate\Http\JsonResponse
-     * 
+     *
      * This method activates a user.
      * The user is activated and returned in the response.
      */
@@ -315,9 +318,9 @@ class UserController extends Controller
 
     /**
      * Deactivate a user
-     * @param int $id
+     *
      * @return \Illuminate\Http\JsonResponse
-     * 
+     *
      * This method deactivates a user.
      * The user is deactivated and returned in the response.
      */
@@ -383,15 +386,15 @@ class UserController extends Controller
 
     /**
      * Delete a user
-     * @param int $id
+     *
      * @return \Illuminate\Http\JsonResponse
-     * 
+     *
      * This method deletes a user.
      * Before deletion, it:
      * - Prevents deleting yourself
      * - Clears the user's primary_admin_id from any hotels if they are an admin
      * - Logs the deletion
-     * 
+     *
      * The user is permanently deleted from the database.
      */
     public function destroy(int $id)
@@ -399,45 +402,45 @@ class UserController extends Controller
         try {
             return DB::transaction(function () use ($id) {
                 $user = User::query()->lockForUpdate()->findOrFail($id);
-            
-            // Prevent deleting yourself
-            if ($user->id === auth()->id()) {
-                return response()->json([
-                    'message' => 'You cannot delete your own account'
-                ], 422);
-            }
 
-            // Store user info before deletion for logging
-            $userId = $user->id;
-            $userName = $user->name;
-            $userHotelId = $user->hotel_id;
-            $userRole = $user->role;
-
-            // If user is an admin and is primary admin of any hotel, clear that relationship
-            if ($userRole === \App\Enums\UserRole::ADMIN) {
-                $hotelsWithThisAdmin = \App\Models\Hotel::where('primary_admin_id', $user->id)->get();
-                foreach ($hotelsWithThisAdmin as $hotel) {
-                    $hotel->primary_admin_id = null;
-                    $hotel->save();
+                // Prevent deleting yourself
+                if ($user->id === auth()->id()) {
+                    return response()->json([
+                        'message' => 'You cannot delete your own account',
+                    ], 422);
                 }
-            }
 
-            // Log the deletion before deleting the user
-            AuditLogger::log('user.deleted', auth()->user(), $userHotelId, [
-                'user_id' => $userId,
-                'user_name' => $userName,
-                'user_role' => $userRole->value,
-            ]);
+                // Store user info before deletion for logging
+                $userId = $user->id;
+                $userName = $user->name;
+                $userHotelId = $user->hotel_id;
+                $userRole = $user->role;
 
-            // Delete the user
-            $user->delete();
+                // If user is an admin and is primary admin of any hotel, clear that relationship
+                if ($userRole === \App\Enums\UserRole::ADMIN) {
+                    $hotelsWithThisAdmin = \App\Models\Hotel::where('primary_admin_id', $user->id)->get();
+                    foreach ($hotelsWithThisAdmin as $hotel) {
+                        $hotel->primary_admin_id = null;
+                        $hotel->save();
+                    }
+                }
 
-            return response()->json(['message' => 'User deleted successfully']);
+                // Log the deletion before deleting the user
+                AuditLogger::log('user.deleted', auth()->user(), $userHotelId, [
+                    'user_id' => $userId,
+                    'user_name' => $userName,
+                    'user_role' => $userRole->value,
+                ]);
+
+                // Delete the user
+                $user->delete();
+
+                return response()->json(['message' => 'User deleted successfully']);
             });
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             return response()->json([
                 'message' => 'User not found',
-                'error' => "User with ID {$id} does not exist"
+                'error' => "User with ID {$id} does not exist",
             ], 404);
         } catch (\Exception $e) {
             \Log::error('User deletion error', [
@@ -445,13 +448,11 @@ class UserController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
-            
+
             return response()->json([
                 'message' => 'Failed to delete user',
-                'error' => config('app.debug') ? $e->getMessage() : 'An error occurred'
+                'error' => config('app.debug') ? $e->getMessage() : 'An error occurred',
             ], 500);
         }
     }
 }
-
-

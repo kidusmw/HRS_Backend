@@ -46,6 +46,7 @@ function ir01WaitForMarker(string $path, Process $process): bool
         }
         usleep(10000);
     } while (microtime(true) < $until);
+
     return false;
 }
 
@@ -83,6 +84,7 @@ function ir01RunCredentialRace($test, array $a, array $b): array
         ->and($results['a']['peer_started'])->toBeTrue();
     $test->assertFileExists($test->raceDir.'/b.started');
     $test->assertFileExists($test->raceDir.'/b.finished');
+
     return $results;
 }
 
