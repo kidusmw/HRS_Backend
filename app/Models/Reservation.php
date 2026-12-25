@@ -4,14 +4,19 @@ namespace App\Models;
 
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
+use App\Support\MinorUnits;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Reservation extends Model
 {
     use HasFactory;
+
+    // V1 room rates and reservation quotes are denominated in ETB.
+    public const CURRENCY = 'ETB';
 
     protected $fillable = [
         'room_id',
@@ -90,43 +95,78 @@ class Reservation extends Model
     }
 
     /**
-     * Sums paid/completed payments and updates payment_status based on total_amount.
-     *
-     * pending:   paid <= 0
-     * paid:      paid >= total
-     * failed:    payment failed (set explicitly)
-     * refunded: payment refunded (set explicitly)
+     * Sum recorded captures in the reservation currency only.
+     * Read endpoints may pass their already eager-loaded payment collection.
      */
-    public function calculatePaymentStatus(bool $persist = true): PaymentStatus
+    public function capturedMinorUnits(?iterable $payments = null): int
     {
-        $total = (float) ($this->total_amount ?? 0);
+        return $this->financialTotals($payments ?? $this->payments()->get())['captured'];
+    }
 
-        $paid = (float) $this->payments()
-            ->whereIn('status', [
-                PaymentTransactionStatus::PAID->value,
-                PaymentTransactionStatus::COMPLETED->value,
-            ])
-            ->sum('amount');
+    private function financialTotals(iterable $payments): array
+    {
+        $captured = 0;
+        $refunded = 0;
 
-        // Compare in cents to avoid floating point edge cases
-        $totalCents = (int) round($total * 100);
-        $paidCents = (int) round($paid * 100);
+        foreach ($payments as $payment) {
+            if (strtoupper($payment->currency) !== self::CURRENCY) {
+                continue;
+            }
 
-        if ($paidCents <= 0) {
-            $status = PaymentStatus::PENDING;
-        } elseif ($paidCents >= $totalCents) {
-            $status = PaymentStatus::PAID;
-        } else {
-            // Partial payment - still pending
-            $status = PaymentStatus::PENDING;
+            $amount = MinorUnits::parse($payment->amount);
+            if ($amount === null || $amount <= 0) {
+                continue;
+            }
+
+            if (in_array($payment->status, [PaymentTransactionStatus::PAID, PaymentTransactionStatus::COMPLETED], true)) {
+                $captured += $amount;
+            } elseif ($payment->status === PaymentTransactionStatus::REFUNDED) {
+                $refunded += $amount;
+            }
         }
 
-        if ($persist) {
+        return ['captured' => $captured, 'refunded' => $refunded];
+    }
+
+    /**
+     * A confirmed refund may establish REFUNDED when all collected ETB
+     * funds were returned. Recalculation preserves that established state.
+     * Historical refunded rows alone do not create a new refund transition.
+     *
+     * Existing-reservation writers must lock the reservation before modifying
+     * any payment contributing to this aggregate, then use the same transaction.
+     */
+    public function calculatePaymentStatus(bool $persist = true, bool $confirmedRefund = false): PaymentStatus
+    {
+        if (! $persist) {
+            return $this->derivePaymentStatus($confirmedRefund);
+        }
+
+        return DB::transaction(function () use ($confirmedRefund) {
+            $reservation = self::query()->lockForUpdate()->findOrFail($this->getKey());
+            $status = $reservation->derivePaymentStatus($confirmedRefund);
+            $reservation->payment_status = $status;
+            $reservation->save();
             $this->payment_status = $status;
-            $this->save();
+
+            return $status;
+        });
+    }
+
+    private function derivePaymentStatus(bool $confirmedRefund): PaymentStatus
+    {
+        $total = MinorUnits::parse($this->total_amount);
+        $totals = $this->financialTotals($this->payments()->get());
+
+        if ($total !== null && $totals['captured'] > 0 && $totals['captured'] >= $total) {
+            return PaymentStatus::PAID;
         }
 
-        return $status;
+        if ($totals['captured'] === 0 && $totals['refunded'] > 0
+            && ($confirmedRefund || $this->payment_status === PaymentStatus::REFUNDED)) {
+            return PaymentStatus::REFUNDED;
+        }
+
+        return PaymentStatus::PENDING;
     }
 }
-

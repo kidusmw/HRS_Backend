@@ -2,7 +2,6 @@
 
 use App\Actions\Payments\Chapa\RefundChapaPaymentAction;
 use App\DTO\Payments\Chapa\RefundChapaPaymentRequestDto;
-use App\DTO\Payments\Chapa\VerifyChapaPaymentResponseDto;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
@@ -17,8 +16,9 @@ beforeEach(function () {
     $this->travelTo(now()->setDate(2026, 1, 10)->startOfDay());
     $this->reservation = Reservation::factory()->create(['total_amount' => 100, 'payment_status' => PaymentStatus::PAID]);
     $this->payment = Payment::create(['reservation_id' => $this->reservation->id, 'amount' => 100, 'currency' => 'ETB',
-        'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::PAID, 'paid_at' => now()->subHour(), 'transaction_reference' => 'refund-test']);
-    $this->dto = new RefundChapaPaymentRequestDto($this->payment->id, 'Test reason');
+        'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::PAID, 'paid_at' => now()->subHour(), 'transaction_reference' => 'refund-test',
+        'meta' => ['chapa_verification' => ['data' => ['tx_ref' => 'refund-test', 'reference' => 'provider-refund-test', 'status' => 'success', 'amount' => '100.00', 'currency' => 'ETB']]]]);
+    $this->dto = new RefundChapaPaymentRequestDto($this->payment->id, 'Test reason', $this->reservation->user_id);
 });
 
 it('rejects ineligible payment states without calling the provider', function (PaymentTransactionStatus $status) {
@@ -36,8 +36,17 @@ it('rejects expired or unrecorded refund eligibility timestamps', function (bool
 })->with([true, false]);
 
 it('records a successful refund in both financial records', function () {
-    $this->mock(ChapaClient::class, fn ($mock) => $mock->shouldReceive('refund')->with('refund-test', 'Test reason')->once()
-        ->andReturn(new VerifyChapaPaymentResponseDto('refund-test', 'refunded', [])));
+    $reference = null;
+    $mock = $this->mock(ChapaClient::class);
+    $mock->shouldReceive('refund')->withArgs(function ($provider, $reason, $amount, $merchant) use (&$reference) {
+        $reference = $merchant;
+
+        return $provider === 'provider-refund-test' && $reason === 'Test reason' && $amount === '100.00' && is_string($merchant);
+    })->once()->andReturn(['status' => 'success', 'data' => ['ref_id' => 'refund-id']]);
+    $mock->shouldReceive('verifyRefund')->with('refund-id')->once()->andReturnUsing(function () use (&$reference) {
+        return ['status' => 'success', 'data' => ['ref_id' => 'refund-id', 'payment_reference' => 'provider-refund-test',
+            'merchant_reference' => $reference, 'amount' => '100.00', 'currency' => 'ETB', 'status' => 'refunded']];
+    });
     app(RefundChapaPaymentAction::class)->execute($this->dto);
     expect($this->payment->fresh()->status)->toBe(PaymentTransactionStatus::REFUNDED)
         ->and($this->reservation->fresh()->payment_status)->toBe(PaymentStatus::REFUNDED);

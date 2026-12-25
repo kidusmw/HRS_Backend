@@ -24,7 +24,7 @@ it('T02 handles pending verification before reservation fulfillment without a se
     $payment = Payment::create(['reservation_intent_id' => $intent->id, 'amount' => 200, 'currency' => 'ETB',
         'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::INITIATED, 'transaction_reference' => 'intent-only']);
     Http::fake(['https://gateway.example.test/v1/transaction/verify/intent-only' => Http::response([
-        'data' => ['status' => 'pending', 'amount' => 200, 'currency' => 'ETB'],
+        'data' => ['tx_ref' => 'intent-only', 'status' => 'pending', 'amount' => 200, 'currency' => 'ETB'],
     ])]);
     $response = $this->getJson('/api/payments/chapa/verify?tx_ref=intent-only');
     Http::assertSentCount(1);
@@ -41,7 +41,7 @@ it('T02 does not reset the original paid timestamp on a repeated success', funct
         'transaction_reference' => 'verify-replay', 'paid_at' => now()->subHour()]);
     $original = $payment->fresh()->paid_at;
     Http::fake(['https://gateway.example.test/v1/transaction/verify/verify-replay' => Http::response([
-        'data' => ['status' => 'success', 'amount' => 200, 'currency' => 'ETB'],
+        'data' => ['status' => 'success', 'amount' => 200, 'currency' => 'ETB', 'tx_ref' => 'verify-replay'],
     ])]);
     $this->getJson('/api/payments/chapa/verify?tx_ref=verify-replay')->assertOk();
     expect($payment->fresh()->paid_at->eq($original))->toBeTrue();
