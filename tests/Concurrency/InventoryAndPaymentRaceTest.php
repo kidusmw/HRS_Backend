@@ -451,3 +451,27 @@ it('T03 T05 refunds the actual linked capture when fulfillment commits first', f
         ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::REFUNDED)
         ->and($reservation->payment_status)->toBe(PaymentStatus::REFUNDED);
 });
+
+
+it('T21 serializes two distinct payment verifications for the same reservation aggregate', function () {
+    $reservation = Reservation::factory()->create(['room_id' => $this->room->id, 'total_amount' => '100.00', 'payment_status' => PaymentStatus::PENDING]);
+    foreach (['aggregate-race-a' => '33.33', 'aggregate-race-b' => '66.67'] as $ref => $amount) {
+        Payment::create(['reservation_id' => $reservation->id, 'amount' => $amount, 'currency' => 'ETB',
+            'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::INITIATED, 'transaction_reference' => $ref]);
+    }
+    $results = hrsRunRace($this,
+        ['kind' => 'verify-http', 'barrier' => 'verify', 'ref' => 'aggregate-race-a', 'verify_amount' => '33.33'],
+        ['kind' => 'verify-http', 'barrier' => 'verify', 'ref' => 'aggregate-race-b', 'verify_amount' => '66.67']);
+    foreach ($results as $result) {
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+        expect($result['status'])->toBe(200)
+            ->and($result['transaction_level'])->toBe(0)
+            ->and($result['race_point']['reached'])->toBeTrue()
+            ->and($result['race_point']['peer_reached_in_window'])->toBeTrue();
+    }
+    expect(hrsRaceProviderCalls($this, 'verify'))->toBe(2)
+        ->and(Payment::count())->toBe(2)
+        ->and(Payment::where('status', 'completed')->count())->toBe(2)
+        ->and($reservation->fresh()->capturedMinorUnits())->toBe(10000)
+        ->and($reservation->fresh()->payment_status)->toBe(PaymentStatus::PAID);
+});

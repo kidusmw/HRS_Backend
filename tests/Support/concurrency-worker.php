@@ -87,7 +87,7 @@ Http::fake([
         if ($input['provider_unavailable'] ?? false) {
             return Http::response(['message' => 'Synthetic provider outage'], 503);
         }
-        return Http::response(['data' => ['tx_ref' => $input['ref'], 'status' => 'success', 'amount' => 200, 'currency' => 'ETB']]);
+        return Http::response(['data' => ['tx_ref' => $input['ref'], 'status' => 'success', 'amount' => $input['verify_amount'] ?? 200, 'currency' => 'ETB']]);
     },
     'https://gateway.example.test/v1/refund/provider-duplicate-refund' => function () use ($dir, $id, $input, $atRacePoint) {
         file_put_contents("$dir/$id.refund-level", (string) DB::transactionLevel());
