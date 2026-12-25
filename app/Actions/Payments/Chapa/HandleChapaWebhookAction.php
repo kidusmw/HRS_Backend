@@ -231,13 +231,13 @@ class HandleChapaWebhookAction
                     $q->where(function ($sub) use ($intent) {
                         $sub->whereBetween('check_in', [$intent->check_in->toDateString(), $intent->check_out->toDateString()]);
                     })
-                    ->orWhere(function ($sub) use ($intent) {
-                        $sub->whereBetween('check_out', [$intent->check_in->toDateString(), $intent->check_out->toDateString()]);
-                    })
-                    ->orWhere(function ($sub) use ($intent) {
-                        $sub->where('check_in', '<=', $intent->check_in->toDateString())
-                            ->where('check_out', '>=', $intent->check_out->toDateString());
-                    });
+                        ->orWhere(function ($sub) use ($intent) {
+                            $sub->whereBetween('check_out', [$intent->check_in->toDateString(), $intent->check_out->toDateString()]);
+                        })
+                        ->orWhere(function ($sub) use ($intent) {
+                            $sub->where('check_in', '<=', $intent->check_in->toDateString())
+                                ->where('check_out', '>=', $intent->check_out->toDateString());
+                        });
                 })
                 ->exists();
 
@@ -254,6 +254,7 @@ class HandleChapaWebhookAction
         $secret = config('services.chapa.webhook_secret');
         if (empty($secret)) {
             Log::error('Chapa webhook secret is not configured (CHAPA_WEBHOOK_SECRET)');
+
             return false;
         }
 
