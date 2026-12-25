@@ -1,0 +1,39 @@
+# CP03 — Payment and financial integrity
+
+Provisional base: 470ede3d61f5706cce4fba5428b175f43a525589 (CP02 327e22bfb60d57e7b9ed2cb200efa2da01310832 plus owner CI optimization). CP01/CP02 remain unmerged; CP02 PR #49 and evidence PR #53 are not modified. Reconcile any independently approved upstream changes and repeat validation before CP03 integration. No main merge, release or real provider calls.
+
+## Scope and RED evidence
+
+Superseding CP01 backlog assigns T02–T05, B06–B07, T19–T21 to CP03. B03/B09 and inventory/date/guest policy belong to CP04; destructive history retention to CP05; reporting to CP06. Financial interactions with these paths must be safe, but do not claim their later defects fixed. Preserve existing security and test controls.
+
+Reference CI: https://github.com/kidusmw/HRS_Backend/actions/runs/51794772538
+- Coverage: 340 passed / 1844 assertions, PCOV statements 4349/5357, methods 181/347. Both normal suites green; security concurrency, mutation, restore and archive green.
+- Ordinary regression: 23 failures / 1 pass per engine; includes five T02 cases, B06 and three T03 outcome cases. Four MySQL concurrency failures include T03 duplicate refund, T05 duplicate webhook exception, and two B09 inventory races (one mixed T05).
+- Pint: 33 issues across 97 files, inherited. Do not weaken or suppress red gates. Manual Xdebug evidence on candidate before freeze.
+
+## Source investigation
+
+- VerifyChapaPaymentAction directly overwrites payment status, resets paid_at, dereferences nullable reservation, and does not validate provider money/reference. HandleChapaWebhookAction separately mutates the same payment, skips already paid rows even when no reservation is linked, validates against intent with float tolerance, and may save stale mismatch/failure outside locking. Its allocation failure rolls back verified capture. B06 pending incorrectly fails the intent.
+- RefundChapaPaymentAction checks status/window before transaction, ignores provider result, calls network inside transaction and marks all related states refunded/failed. Controller checks ownership before action, not under action locks. ChapaClient refund endpoint is a placeholder and missing status defaults to refunded.
+- InitiatePaymentForIntentAction writes a payment inside an uncommitted transaction before network I/O, ignores expiry, and does not reconcile DTO money with intent. ReservationIntentController creates a new intent and random reference on each request; define replay semantics without conflating independent bookings. Legacy InitiateChapaPaymentAction calls provider before local payment creation; confirm reachability before deciding disposition.
+- Reservation::calculatePaymentStatus sums across currencies, uses float arithmetic and overwrites refunded-only status with pending. Existing intent creation quotes ETB and sets expiry at 24 hours. Payment amount is decimal(10,2); original transaction reference index is not unique; inspect subsequent migrations and existing records before proposing constraints.
+
+## Provider contract (public documentation checked 2026-12-25)
+
+https://developer.chapa.co/integrations/accept-payments
+https://developer.chapa.co/integrations/verify-payments
+https://developer.chapa.co/integrations/webhooks
+https://developer.chapa.co/refund
+
+Initialize POST /transaction/initialize, verify GET /transaction/verify/{merchant_tx_ref}. Chapa documents verification of status, amount, currency, tx_ref and mode before fulfillment. Refund POST /refund/{provider_payment_reference}, optional unique merchant refund reference, reason and explicit amount; refund verification GET /refund/{refund_ref_id}/verify. Refund data statuses initiated/processing/refunded/reversed; only confirmed refunded is terminal success. Retain both merchant and provider reference; do not assume they are interchangeable. A unique reference is not evidence of safe retry/idempotency semantics or a lookup endpoint by merchant refund reference. If provider accepted but no refund ref_id was received, preserve uncertainty and block a blind retry; require evidence-based reconciliation. No real gateway traffic.
+
+## Bounded remediation sequence (proposed)
+
+1. T02/B06/T20/T05: one validated settlement transition shared by verification and webhook; lock/reload current payment and intent, preserve captured/refunded state and first paid_at; integer minor-unit money equality, expected currency and provider identity, explicit unknown/mismatch handling. Test both delivery orders, stale pending/failure and independent MySQL same-reference race. Existing linked reservation and HTTP positives retained.
+2. B07/T05: durable capture separate from fulfillment; same-reference retry only fulfills once, never requires another charge; failure retains correlation and evidence. Do not change allocation policy or claim mixed inventory races solved. Test no inventory, injected local failure, replay and eventual recovery.
+3. T04/T19: commit durable checkout correlation before network, check expiry at boundary and amount/currency against locked intent; explicit ambiguous outcomes and safe retry policy. Evaluate HTTP retries creating new intents and legacy action. No inferred provider guarantees.
+4. T03: durable refund claim before network, revalidate actor ownership, status and eligibility under lock, one external attempt for unresolved operation; verify provider outcome and persist reference, money and status; recover known reference without duplicate POST. Test accepted/processing/reversed/refunded/malformed/timeouts, local failure, races and owner HTTP control. Preserve current 24-hour policy unless explicit change approved.
+5. T21: reconcile qualifying amounts in same currency using minor units, define partial/refunded aggregate consistently with existing contract and test actual writes. Do not redefine revenue reporting.
+6. Promote fixed regressions without deleting original coverage; both database baseline suites, focused regression tests, real independent-process MySQL financial races, six mutation controls, restore/archive, scoped formatting, manual Xdebug and independent review. Record inherited failures and exact tested SHA.
+
+No unapproved dependencies or schema changes; if durable uniqueness or recovery cannot be established using current schema, present the smallest justified migration and its existing-data/rollback implications before implementation. No new user-visible features, payment methods, or architecture rewrite. This plan is author-side, not independent approval.
