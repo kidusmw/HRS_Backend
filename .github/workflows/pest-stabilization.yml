@@ -6,6 +6,8 @@ on:
       - stabilization/cp01-test-and-audit
       - stabilization/cp02-security
       - 'fix/cp02-*'
+      - stabilization/cp03-financial-integrity
+      - 'fix/cp03-*'
   workflow_dispatch:
 
 permissions:
