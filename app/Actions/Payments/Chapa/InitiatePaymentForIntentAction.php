@@ -29,7 +29,7 @@ class InitiatePaymentForIntentAction
             if ($intent->status !== 'pending') {
                 throw new ChapaRequestFailedException('Reservation intent is not pending');
             }
-            if (! $intent->expires_at || now()->greaterThanOrEqualTo($intent->expires_at)) {
+            if (ChapaSettlementRules::intentDeadlinePassed($intent)) {
                 throw new ChapaRequestFailedException('Reservation intent has expired');
             }
 
@@ -146,7 +146,7 @@ class InitiatePaymentForIntentAction
             $payment->save();
 
             return $intent && $intent->status === 'pending'
-                && $intent->expires_at && now()->lessThan($intent->expires_at)
+                && ! ChapaSettlementRules::intentDeadlinePassed($intent)
                 && $payment->reservation_id === null
                 && in_array($payment->status, [PaymentTransactionStatus::INITIATED, PaymentTransactionStatus::PENDING], true);
         });

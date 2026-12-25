@@ -149,6 +149,12 @@ class HandleChapaWebhookAction
                 return;
             }
 
+            if (ChapaSettlementRules::intentDeadlinePassed($intent)) {
+                ChapaSettlementRules::requireReconciliation($payment, 'intent_deadline_unavailable_or_passed');
+
+                return;
+            }
+
             if ($intent->status === 'confirmed' || $intent->status === 'expired'
                 || $intent->payments()->whereNotNull('reservation_id')->exists()) {
                 ChapaSettlementRules::requireReconciliation($payment, 'intent_not_fulfillable');
@@ -162,6 +168,14 @@ class HandleChapaWebhookAction
                 throw new HttpResponseException(response()->json([
                     'message' => 'Payment captured; reservation fulfillment is pending.',
                 ], 503));
+            }
+
+            // Room locking may have waited beyond the deadline. Recheck at
+            // the last decision point before creating the reservation.
+            if (ChapaSettlementRules::intentDeadlinePassed($intent)) {
+                ChapaSettlementRules::requireReconciliation($payment, 'intent_deadline_unavailable_or_passed');
+
+                return;
             }
 
             $reservation = Reservation::create([

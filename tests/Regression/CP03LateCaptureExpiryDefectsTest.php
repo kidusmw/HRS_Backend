@@ -101,3 +101,31 @@ it('T19 rechecks expiry before recovering an earlier capture', function () {
     cp03AssertExpiredCapture($this);
     expect($this->payment->fresh()->paid_at->eq($paidAt))->toBeTrue();
 });
+
+
+it('T19 preserves a capture with an unknown historical deadline for reconciliation', function () {
+    $this->intent->update(['expires_at' => null]);
+    cp03ExpiryWebhook($this)->assertOk();
+    Http::assertSentCount(1);
+    cp03AssertExpiredCapture($this);
+    expect($this->payment->fresh()->meta['reconciliation_reason'])->toBe('intent_deadline_unavailable_or_passed');
+});
+
+it('T19 rechecks the deadline after inventory selection crosses the boundary', function () {
+    $this->getJson('/api/payments/chapa/verify?tx_ref=late-capture')->assertOk();
+    expect($this->payment->fresh()->meta['fulfillment_state'])->toBe('pending');
+    // Simulate time passing while the allocator queries inventory. This is
+    // a deterministic clock interleaving, not a physical lock-wait test.
+    \Illuminate\Support\Facades\DB::listen(function ($query) {
+        $sql = strtolower($query->sql);
+        if (str_contains($sql, 'select exists') && str_contains($sql, 'reservations')
+            && str_contains($sql, 'room_id') && str_contains($sql, 'check_in') && str_contains($sql, 'check_out')) {
+            $this->travelTo($this->intent->expires_at);
+        }
+    });
+
+    cp03ExpiryWebhook($this)->assertOk();
+    Http::assertSentCount(1);
+    cp03AssertExpiredCapture($this);
+    expect($this->payment->fresh()->meta['reconciliation_reason'])->toBe('intent_deadline_unavailable_or_passed');
+});

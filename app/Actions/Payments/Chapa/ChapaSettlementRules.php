@@ -54,6 +54,15 @@ final class ChapaSettlementRules
     }
 
     /**
+     * Automatic checkout/fulfillment requires a known, still-valid deadline.
+     * This is local eligibility, not evidence of the provider's capture time.
+     */
+    public static function intentDeadlinePassed(ReservationIntent $intent): bool
+    {
+        return ! $intent->expires_at || now()->greaterThanOrEqualTo($intent->expires_at);
+    }
+
+    /**
      * Caller holds the payment and, where applicable, intent row locks.
      * Capture does not establish that a reservation has been fulfilled.
      */
@@ -67,16 +76,20 @@ final class ChapaSettlementRules
         ]);
 
         if ($intent && ! $payment->reservation_id) {
-            $blocked = $intent->status === 'confirmed' || $intent->status === 'expired'
-                || $intent->payments()->whereNotNull('reservation_id')->exists();
-            $payment->meta = array_merge($payment->meta, [
-                'fulfillment_state' => $blocked ? 'reconciliation_required' : 'pending',
-            ]);
-            if ($blocked) {
+            if (self::intentDeadlinePassed($intent)) {
+                self::requireReconciliation($payment, 'intent_deadline_unavailable_or_passed');
+
+                return;
+            }
+
+            if ($intent->status === 'confirmed' || $intent->status === 'expired'
+                || $intent->payments()->whereNotNull('reservation_id')->exists()) {
                 self::requireReconciliation($payment, 'intent_not_fulfillable');
 
                 return;
             }
+
+            $payment->meta = array_merge($payment->meta, ['fulfillment_state' => 'pending']);
         }
 
         $payment->save();
