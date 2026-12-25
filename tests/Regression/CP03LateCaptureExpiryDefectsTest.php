@@ -5,6 +5,7 @@ use App\Enums\PaymentTransactionStatus;
 use App\Enums\RoomStatus;
 use App\Models\Hotel;
 use App\Models\Payment;
+use App\Models\Reservation;
 use App\Models\ReservationIntent;
 use App\Models\Room;
 use App\Models\User;
@@ -62,8 +63,8 @@ function cp03AssertExpiredCapture($test): void
         ->and($payment->meta['original'])->toBe('preserve')
         ->and($payment->meta['chapa_verification']['data']['reference'])->toBe('provider-late-capture')
         ->and($test->intent->fresh()->status)->not->toBe('confirmed');
-    $test->assertDatabaseCount('payments', 1);
-    $test->assertDatabaseCount('reservations', 0);
+    expect(Payment::count())->toBe(1)
+        ->and(Reservation::count())->toBe(0);
 }
 
 it('T19 records late provider success without fulfilling an expired intent', function (int $seconds, string $delivery) {
@@ -101,7 +102,6 @@ it('T19 rechecks expiry before recovering an earlier capture', function () {
     cp03AssertExpiredCapture($this);
     expect($this->payment->fresh()->paid_at->eq($paidAt))->toBeTrue();
 });
-
 
 it('T19 preserves a capture with an unknown historical deadline for reconciliation', function () {
     $this->intent->update(['expires_at' => null]);
