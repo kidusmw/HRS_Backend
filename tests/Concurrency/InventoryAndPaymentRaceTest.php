@@ -308,3 +308,122 @@ it('T04 permits only one provider initialization for concurrent distinct referen
         ->and($payment->status)->toBe(PaymentTransactionStatus::INITIATED)
         ->and(Reservation::count())->toBe(0);
 });
+
+
+function hrsRefundFixture($test, bool $linked): Payment
+{
+    [$online, $payment] = hrsRaceOnline($test, 'refund-recovery', 'serial');
+    $intent = $payment->reservationIntent;
+    if ($linked) {
+        $reservation = Reservation::factory()->create([
+            'room_id' => $test->room->id, 'user_id' => $intent->user_id,
+            'status' => 'confirmed', 'total_amount' => 200, 'payment_status' => PaymentStatus::PAID,
+            'check_in' => $test->start, 'check_out' => $test->end,
+        ]);
+        $intent->update(['status' => 'confirmed']);
+    }
+    $payment->update([
+        'reservation_id' => $reservation->id ?? null,
+        'status' => PaymentTransactionStatus::PAID, 'paid_at' => now()->subMinute(),
+        'meta' => ['original' => 'preserve', 'fulfillment_state' => $linked ? 'fulfilled' : 'pending',
+            'chapa_verification' => ['status' => 'success', 'data' => [
+                'tx_ref' => 'refund-recovery', 'reference' => 'provider-duplicate-refund',
+                'status' => 'success', 'amount' => '200.00', 'currency' => 'ETB',
+            ]]],
+    ]);
+
+    return $payment->fresh();
+}
+
+function hrsRefundProcess($test, Payment $payment, string $id, ?string $crash): Process
+{
+    return new Process([PHP_BINARY, base_path('tests/Support/concurrency-worker.php')], base_path(), null,
+        json_encode([
+            'kind' => 'refund', 'barrier' => 'serial', 'payment' => $payment->id,
+            'actor' => $payment->reservationIntent->user_id, 'worker' => $id, 'dir' => $test->raceDir,
+            'refund_crash' => $crash,
+        ], JSON_THROW_ON_ERROR), 30);
+}
+
+it('T03 preserves a committed refund claim after process termination at the POST boundary', function () {
+    $payment = hrsRefundFixture($this, true);
+    $paidAt = $payment->paid_at;
+    $first = hrsRefundProcess($this, $payment, 'a', 'post');
+    $first->run();
+    $this->assertSame(74, $first->getExitCode(), $first->getErrorOutput());
+    expect(file_get_contents($this->raceDir.'/a.refund-level'))->toBe('0')
+        ->and(hrsRaceProviderCalls($this, 'refund'))->toBe(1)
+        ->and(hrsRaceProviderCalls($this, 'refund-verify'))->toBe(0);
+    $claim = $payment->fresh()->meta['refund_claim'];
+    expect($claim['state'])->toBe('in_flight')
+        ->and($claim)->not->toHaveKey('provider_refund_id')
+        ->and($claim['merchant_reference'])->toBeString()->not->toBeEmpty()
+        ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
+        ->and($payment->fresh()->reservation->payment_status)->toBe(PaymentStatus::PAID);
+
+    $second = hrsRefundProcess($this, $payment, 'b', null);
+    $second->mustRun();
+    $result = json_decode($second->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+    expect($result['error'] ?? null)->toBe(\App\Exceptions\Payments\PaymentNotCompletedException::class)
+        ->and(hrsRaceProviderCalls($this, 'refund'))->toBe(1)
+        ->and(hrsRaceProviderCalls($this, 'refund-verify'))->toBe(0)
+        ->and($payment->fresh()->meta['refund_claim'])->toBe($claim)
+        ->and($payment->fresh()->paid_at->eq($paidAt))->toBeTrue()
+        ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID);
+});
+
+it('T03 resumes a committed accepted refund after process termination before verification response', function () {
+    $payment = hrsRefundFixture($this, true);
+    $paidAt = $payment->paid_at;
+    $first = hrsRefundProcess($this, $payment, 'a', 'verify');
+    $first->run();
+    $this->assertSame(75, $first->getExitCode(), $first->getErrorOutput());
+    expect(file_get_contents($this->raceDir.'/a.refund-level'))->toBe('0')
+        ->and(file_get_contents($this->raceDir.'/a.refund-verify-level'))->toBe('0')
+        ->and(hrsRaceProviderCalls($this, 'refund'))->toBe(1)
+        ->and(hrsRaceProviderCalls($this, 'refund-verify'))->toBe(1)
+        ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
+        ->and($payment->fresh()->reservation->payment_status)->toBe(PaymentStatus::PAID);
+    $claim = $payment->fresh()->meta['refund_claim'];
+    expect($claim['state'])->toBe('accepted')
+        ->and($claim['provider_refund_id'])->toBe('duplicate-refund-id');
+
+    $second = hrsRefundProcess($this, $payment, 'b', null);
+    $second->mustRun();
+    $result = json_decode($second->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+    $this->assertArrayNotHasKey('error', $result);
+    expect($result['status'])->toBe(200)
+        ->and($result['transaction_level'])->toBe(0)
+        ->and(hrsRaceProviderCalls($this, 'refund'))->toBe(1)
+        ->and(hrsRaceProviderCalls($this, 'refund-verify'))->toBe(2)
+        ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::REFUNDED)
+        ->and($payment->fresh()->reservation->payment_status)->toBe(PaymentStatus::REFUNDED)
+        ->and($payment->fresh()->meta['refund_claim']['merchant_reference'])->toBe($claim['merchant_reference'])
+        ->and($payment->fresh()->meta['refund_claim']['state'])->toBe('refunded')
+        ->and($payment->fresh()->paid_at->eq($paidAt))->toBeTrue()
+        ->and($payment->fresh()->meta['original'])->toBe('preserve');
+});
+
+it('T03 T05 prevents webhook fulfillment during a committed refund claim on an unlinked capture', function () {
+    $payment = hrsRefundFixture($this, false);
+    $results = hrsRunRace($this,
+        ['kind' => 'refund', 'barrier' => 'refund-first', 'payment' => $payment->id,
+            'actor' => $payment->reservationIntent->user_id, 'wait_for_webhook' => true],
+        ['kind' => 'webhook-http', 'barrier' => 'refund-first', 'ref' => $payment->transaction_reference,
+            'wait_for_refund' => true]);
+    foreach ($results as $result) {
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+        expect($result['status'])->toBe(200)->and($result['transaction_level'])->toBe(0);
+    }
+    $this->assertFileExists($this->raceDir.'/b.webhook-done');
+    expect(file_get_contents($this->raceDir.'/a.refund-level'))->toBe('0')
+        ->and(hrsRaceProviderCalls($this, 'refund'))->toBe(1)
+        ->and(hrsRaceProviderCalls($this, 'refund-verify'))->toBe(1)
+        ->and(hrsRaceProviderCalls($this, 'verify'))->toBe(0)
+        ->and(Reservation::count())->toBe(0)
+        ->and(Payment::count())->toBe(1)
+        ->and($payment->fresh()->reservation_id)->toBeNull()
+        ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::REFUNDED)
+        ->and($payment->fresh()->meta['fulfillment_state'])->toBe('refunded')
+        ->and($payment->fresh()->reservationIntent->status)->toBe('failed');
+});

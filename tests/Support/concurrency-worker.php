@@ -89,12 +89,28 @@ Http::fake([
         }
         return Http::response(['data' => ['tx_ref' => $input['ref'], 'status' => 'success', 'amount' => 200, 'currency' => 'ETB']]);
     },
-    'https://gateway.example.test/v1/refund/provider-duplicate-refund' => function () use ($dir, $id, $atRacePoint) {
+    'https://gateway.example.test/v1/refund/provider-duplicate-refund' => function () use ($dir, $id, $input, $atRacePoint) {
+        file_put_contents("$dir/$id.refund-level", (string) DB::transactionLevel());
         file_put_contents("$dir/$id.refund", "refund\n", FILE_APPEND | LOCK_EX);
-        $atRacePoint();
+        if (($input['refund_crash'] ?? null) === 'post') {
+            exit(74);
+        }
+        if ($input['wait_for_webhook'] ?? false) {
+            if (! awaitMarker("$dir/b.webhook-done", 10.0)) {
+                throw new RuntimeException('Webhook peer did not complete during refund POST');
+            }
+        } elseif ($input['barrier'] === 'refund') {
+            $atRacePoint();
+        }
+
         return Http::response(['status' => 'success', 'data' => ['ref_id' => 'duplicate-refund-id']]);
     },
-    'https://gateway.example.test/v1/refund/duplicate-refund-id/verify' => function () use ($input) {
+    'https://gateway.example.test/v1/refund/duplicate-refund-id/verify' => function () use ($input, $dir, $id) {
+        file_put_contents("$dir/$id.refund-verify-level", (string) DB::transactionLevel());
+        file_put_contents("$dir/$id.refund-verify", "verify\n", FILE_APPEND | LOCK_EX);
+        if (($input['refund_crash'] ?? null) === 'verify') {
+            exit(75);
+        }
         $claim = \App\Models\Payment::findOrFail($input['payment'])->meta['refund_claim'];
 
         return Http::response(['status' => 'success', 'data' => ['ref_id' => 'duplicate-refund-id',
@@ -135,6 +151,9 @@ try {
         $result['response_message'] = json_decode($response->getContent(), true)['message'] ?? null;
         $kernel->terminate($request, $response);
     } elseif ($input['kind'] === 'webhook-http' || $input['kind'] === 'verify-http') {
+        if (($input['wait_for_refund'] ?? false) && ! awaitMarker("$dir/a.refund", 10.0)) {
+            throw new RuntimeException('Refund peer did not reach committed provider POST');
+        }
         $body = json_encode(['tx_ref' => $input['ref']], JSON_THROW_ON_ERROR);
         $request = $input['kind'] === 'webhook-http'
             ? Request::create('/api/webhooks/chapa', 'POST', [], [], [], [
@@ -150,6 +169,9 @@ try {
         $result['status'] = $response->getStatusCode();
         $result['transaction_level'] = DB::transactionLevel();
         $kernel->terminate($request, $response);
+        if ($input['wait_for_refund'] ?? false) {
+            touch("$dir/$id.webhook-done");
+        }
     } elseif ($input['kind'] === 'webhook') {
         $event = ['tx_ref' => $input['ref']];
         $body = json_encode($event, JSON_THROW_ON_ERROR);
@@ -169,6 +191,7 @@ try {
     } elseif ($input['kind'] === 'refund') {
         $app->make(RefundChapaPaymentAction::class)->execute(new RefundChapaPaymentRequestDto($input['payment'], 'Concurrent test', $input['actor']));
         $result['status'] = 200;
+        $result['transaction_level'] = DB::transactionLevel();
     } else {
         throw new RuntimeException('Unknown worker kind.');
     }
