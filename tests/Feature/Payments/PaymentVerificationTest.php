@@ -18,7 +18,7 @@ beforeEach(function () {
 });
 
 it('verifies a linked payment and preserves its original correlation data', function (string $providerStatus, PaymentTransactionStatus $expected) {
-    $body = ['data' => ['status' => $providerStatus, 'amount' => 200, 'currency' => 'ETB']];
+    $body = ['data' => ['tx_ref' => 'verify-baseline', 'status' => $providerStatus, 'amount' => 200, 'currency' => 'ETB']];
     Http::fake(['https://gateway.example.test/v1/transaction/verify/verify-baseline' => Http::response($body)]);
     $this->getJson('/api/payments/chapa/verify?tx_ref=verify-baseline')->assertOk()
         ->assertJsonPath('data.tx_ref', 'verify-baseline')->assertJsonPath('data.status', $providerStatus);
