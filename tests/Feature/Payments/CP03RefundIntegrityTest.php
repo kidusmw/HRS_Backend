@@ -151,3 +151,79 @@ it('T03 resumes an accepted refund by verification without issuing another POST'
         ->and($this->reservation->fresh()->payment_status)->toBe(PaymentStatus::REFUNDED)
         ->and($this->payment->fresh()->meta['original'])->toBe('preserve');
 });
+
+
+it('T03 retries local refund finalization using the accepted ID after a reservation write fails', function () {
+    $fail = true;
+    Reservation::updating(function (Reservation $reservation) use (&$fail) {
+        if ($fail && $reservation->payment_status === PaymentStatus::REFUNDED) {
+            throw new RuntimeException('Synthetic refund aggregate write failure');
+        }
+    });
+    Http::fake([
+        'https://gateway.example.test/v1/refund/provider-payment' => Http::response(['status' => 'success', 'data' => ['ref_id' => 'provider-refund']]),
+        'https://gateway.example.test/v1/refund/provider-refund/verify' => fn () => Http::response(cp03RefundVerification('refunded')),
+    ]);
+    $paidAt = $this->payment->paid_at;
+    expect(fn () => app(RefundChapaPaymentAction::class)->execute($this->dto))
+        ->toThrow(RuntimeException::class, 'Synthetic refund aggregate write failure');
+    $claim = $this->payment->fresh()->meta['refund_claim'];
+    expect($claim['state'])->toBe('accepted')
+        ->and($claim['provider_refund_id'])->toBe('provider-refund')
+        ->and($this->payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
+        ->and($this->reservation->fresh()->payment_status)->toBe(PaymentStatus::PAID);
+    $fail = false;
+    // Recovery is still permitted after the original initiation window closes.
+    $this->travel(25)->hours();
+    app(RefundChapaPaymentAction::class)->execute($this->dto);
+    expect(Http::recorded(fn ($request) => $request->method() === 'POST'))->toHaveCount(1);
+    expect(Http::recorded(fn ($request) => $request->method() === 'GET'))->toHaveCount(2);
+    expect($this->payment->fresh()->status)->toBe(PaymentTransactionStatus::REFUNDED)
+        ->and($this->reservation->fresh()->payment_status)->toBe(PaymentStatus::REFUNDED)
+        ->and($this->payment->fresh()->paid_at->eq($paidAt))->toBeTrue()
+        ->and($this->payment->fresh()->meta['refund_claim']['merchant_reference'])->toBe($claim['merchant_reference']);
+});
+
+it('T03 rejects mismatched refund verification evidence even when initiation was accepted', function (string $field, string $value) {
+    Http::fake([
+        'https://gateway.example.test/v1/refund/provider-payment' => Http::response(['status' => 'success', 'data' => ['ref_id' => 'provider-refund']]),
+        'https://gateway.example.test/v1/refund/provider-refund/verify' => function () use ($field, $value) {
+            $body = cp03RefundVerification('refunded');
+            $body['data'][$field] = $value;
+
+            return Http::response($body);
+        },
+    ]);
+    expect(fn () => app(RefundChapaPaymentAction::class)->execute($this->dto))->toThrow(ChapaRequestFailedException::class);
+    Http::assertSentCount(2);
+    expect($this->payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
+        ->and($this->reservation->fresh()->payment_status)->toBe(PaymentStatus::PAID)
+        ->and($this->payment->fresh()->meta['refund_claim']['state'])->toBe('verification_required')
+        ->and($this->payment->fresh()->meta['refund_claim']['provider_refund_id'])->toBe('provider-refund')
+        ->and($this->payment->fresh()->meta)->not->toHaveKey('refunded_at');
+})->with([
+    'refund ID' => ['ref_id', 'unrelated-refund'],
+    'merchant reference' => ['merchant_reference', 'unrelated-merchant'],
+    'payment reference' => ['payment_reference', 'unrelated-payment'],
+    'amount' => ['amount', '199.99'],
+    'currency' => ['currency', 'USD'],
+]);
+
+it('T03 revalidates the authorized actor before claiming a refund even if ownership changed after DTO creation', function () {
+    $this->reservation->update(['user_id' => \App\Models\User::factory()->create()->id]);
+    Http::fake();
+    expect(fn () => app(RefundChapaPaymentAction::class)->execute($this->dto))
+        ->toThrow(\Illuminate\Http\Exceptions\HttpResponseException::class);
+    Http::assertNothingSent();
+    expect($this->payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
+        ->and($this->payment->fresh()->meta)->not->toHaveKey('refund_claim');
+});
+
+it('T03 does not guess the provider refund target for a historical payment without verified provider evidence', function () {
+    $this->payment->update(['meta' => ['original' => 'preserve']]);
+    Http::fake();
+    expect(fn () => app(RefundChapaPaymentAction::class)->execute($this->dto))->toThrow(ChapaRequestFailedException::class);
+    Http::assertNothingSent();
+    expect($this->payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
+        ->and($this->payment->fresh()->meta)->toBe(['original' => 'preserve']);
+});

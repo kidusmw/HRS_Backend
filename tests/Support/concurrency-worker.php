@@ -169,7 +169,7 @@ try {
         $result['status'] = $response->getStatusCode();
         $result['transaction_level'] = DB::transactionLevel();
         $kernel->terminate($request, $response);
-        if ($input['wait_for_refund'] ?? false) {
+        if (($input['wait_for_refund'] ?? false) || ($input['signal_fulfillment'] ?? false)) {
             touch("$dir/$id.webhook-done");
         }
     } elseif ($input['kind'] === 'webhook') {
@@ -189,6 +189,9 @@ try {
         $result['tx_ref'] = $response->txRef;
         $result['transaction_level'] = DB::transactionLevel();
     } elseif ($input['kind'] === 'refund') {
+        if (($input['wait_for_fulfillment'] ?? false) && ! awaitMarker("$dir/a.webhook-done", 10.0)) {
+            throw new RuntimeException('Fulfillment peer did not commit before refund');
+        }
         $app->make(RefundChapaPaymentAction::class)->execute(new RefundChapaPaymentRequestDto($input['payment'], 'Concurrent test', $input['actor']));
         $result['status'] = 200;
         $result['transaction_level'] = DB::transactionLevel();

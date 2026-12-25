@@ -427,3 +427,27 @@ it('T03 T05 prevents webhook fulfillment during a committed refund claim on an u
         ->and($payment->fresh()->meta['fulfillment_state'])->toBe('refunded')
         ->and($payment->fresh()->reservationIntent->status)->toBe('failed');
 });
+
+
+it('T03 T05 refunds the actual linked capture when fulfillment commits first', function () {
+    $payment = hrsRefundFixture($this, false);
+    $results = hrsRunRace($this,
+        ['kind' => 'webhook-http', 'barrier' => 'fulfillment-first', 'ref' => $payment->transaction_reference,
+            'signal_fulfillment' => true],
+        ['kind' => 'refund', 'barrier' => 'fulfillment-first', 'payment' => $payment->id,
+            'actor' => $payment->reservationIntent->user_id, 'wait_for_fulfillment' => true]);
+    foreach ($results as $result) {
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+        expect($result['status'])->toBe(200)->and($result['transaction_level'])->toBe(0);
+    }
+    $this->assertFileExists($this->raceDir.'/a.webhook-done');
+    $reservation = Reservation::sole();
+    expect(hrsRaceProviderCalls($this, 'refund'))->toBe(1)
+        ->and(hrsRaceProviderCalls($this, 'refund-verify'))->toBe(1)
+        ->and(hrsRaceProviderCalls($this, 'verify'))->toBe(0)
+        ->and(Payment::count())->toBe(1)
+        ->and($payment->fresh()->reservation_id)->toBe($reservation->id)
+        ->and($payment->fresh()->meta['refund_claim']['reservation_id'])->toBe($reservation->id)
+        ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::REFUNDED)
+        ->and($reservation->payment_status)->toBe(PaymentStatus::REFUNDED);
+});
