@@ -42,7 +42,8 @@ jobs:
             suite: style
     services:
       mysql:
-        image: mysql:8.0
+        # An empty image skips the service, so SQLite jobs do not wait for MySQL.
+        image: ${{ matrix.database == 'mysql' && 'mysql:8.0' || '' }}
         env:
           MYSQL_ROOT_PASSWORD: ci-only-root
           MYSQL_DATABASE: hrs_ci
@@ -90,7 +91,9 @@ jobs:
         with:
           php-version: "8.3"
           extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
-          coverage: ${{ matrix.suite == 'coverage' && 'xdebug' || 'none' }}
+          # PCOV (line coverage) on push; slow Xdebug path coverage only on manual runs.
+          coverage: ${{ matrix.suite != 'coverage' && 'none' || github.event_name == 'workflow_dispatch' && 'xdebug' || 'pcov' }}
+          ini-values: pcov.directory=app
           tools: composer:v2
       - name: Prepare isolated application
         run: |
@@ -138,14 +141,14 @@ jobs:
       - name: Check targeted mutation sensitivity
         if: matrix.suite == 'mutation'
         run: bash tests/Support/mutation-smoke.sh
-      - name: Measure baseline line and path coverage
+      - name: Measure baseline coverage (path coverage on manual runs)
         if: matrix.suite == 'coverage'
         env:
-          XDEBUG_MODE: coverage
+          XDEBUG_MODE: ${{ github.event_name == 'workflow_dispatch' && 'coverage' || 'off' }}
+          PATH_COVERAGE: ${{ github.event_name == 'workflow_dispatch' && '--path-coverage' || '' }}
         run: |
           mkdir -p build/cp01-coverage
-          php --ri xdebug
-          vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --path-coverage --coverage-clover=build/cp01-coverage/clover.xml --coverage-xml=build/cp01-coverage/xml --coverage-html=build/cp01-coverage/html --coverage-text=build/cp01-coverage/summary.txt
+          vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation $PATH_COVERAGE --coverage-clover=build/cp01-coverage/clover.xml --coverage-xml=build/cp01-coverage/xml --coverage-html=build/cp01-coverage/html --coverage-text=build/cp01-coverage/summary.txt
           test -s build/cp01-coverage/clover.xml
           test -s build/cp01-coverage/xml/index.xml
           test -s build/cp01-coverage/summary.txt
