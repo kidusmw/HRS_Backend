@@ -2,7 +2,9 @@
 
 // Test-only subprocess: never invoked by production code.
 use App\Actions\Payments\Chapa\HandleChapaWebhookAction;
+use App\Actions\Payments\Chapa\InitiatePaymentForIntentAction;
 use App\Actions\Payments\Chapa\RefundChapaPaymentAction;
+use App\DTO\Payments\Chapa\CreatePaymentForIntentDto;
 use App\DTO\Payments\Chapa\RefundChapaPaymentRequestDto;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
@@ -60,6 +62,23 @@ config([
 ]);
 Http::preventStrayRequests();
 Http::fake([
+    'https://gateway.example.test/v1/transaction/initialize' => function () use ($dir, $id, $input, $atRacePoint) {
+        file_put_contents("$dir/$id.initialize", "initialize\n", FILE_APPEND | LOCK_EX);
+        file_put_contents("$dir/$id.init-level", (string) DB::transactionLevel());
+        if ($input['init_crash'] ?? false) {
+            // Deliberately terminate the isolated test worker at the I/O boundary.
+            // A local finally/catch block must not be necessary for durable correlation.
+            exit(73);
+        }
+        if ($input['barrier'] === 'initialize') {
+            $atRacePoint();
+        }
+
+        return Http::response(['data' => [
+            'checkout_url' => 'https://checkout.example.test/'.$input['ref'],
+            'status' => 'pending',
+        ]]);
+    },
     'https://gateway.example.test/v1/transaction/verify/*' => function () use ($dir, $id, $input, $atRacePoint) {
         file_put_contents("$dir/$id.verify", "verify\n", FILE_APPEND | LOCK_EX);
         if ($input['barrier'] === 'verify') {
@@ -129,6 +148,17 @@ try {
         $body = json_encode($event, JSON_THROW_ON_ERROR);
         $app->make(HandleChapaWebhookAction::class)->execute($event, [hash_hmac('sha256', $body, 'fake-concurrency-secret')], $body);
         $result['status'] = 200;
+    } elseif ($input['kind'] === 'initialize') {
+        $dto = new CreatePaymentForIntentDto(
+            $input['intent'], $input['ref'], 200, 'ETB',
+            'https://app.example.test/webhook',
+            'https://app.example.test/return?tx_ref='.$input['ref'],
+        );
+        $response = $app->make(InitiatePaymentForIntentAction::class)->execute($dto);
+        $result['status'] = 200;
+        $result['checkout_url'] = $response->checkoutUrl;
+        $result['tx_ref'] = $response->txRef;
+        $result['transaction_level'] = DB::transactionLevel();
     } elseif ($input['kind'] === 'refund') {
         $app->make(RefundChapaPaymentAction::class)->execute(new RefundChapaPaymentRequestDto($input['payment'], 'Concurrent test'));
         $result['status'] = 200;

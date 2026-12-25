@@ -248,3 +248,62 @@ it('T05 serializes public verification and signed webhook delivery for the same 
         ->and($payment->fresh()->reservationIntent->status)->toBe('confirmed')
         ->and(Payment::count())->toBe(1);
 });
+
+
+it('T04 retains a committed checkout claim when the process exits at provider I/O', function () {
+    [$online, $fixturePayment] = hrsRaceOnline($this, 'checkout-crash-fixture', 'serial');
+    $intentId = $fixturePayment->reservation_intent_id;
+    // Only remove the synthetic setup payment, before any provider operation.
+    $fixturePayment->delete();
+    $run = function (string $id, bool $crash) use ($intentId) {
+        return new Process([PHP_BINARY, base_path('tests/Support/concurrency-worker.php')], base_path(), null,
+            json_encode([
+                'kind' => 'initialize', 'barrier' => 'serial',
+                'ref' => 'checkout-crash', 'intent' => $intentId,
+                'worker' => $id, 'dir' => $this->raceDir, 'init_crash' => $crash,
+            ], JSON_THROW_ON_ERROR), 30);
+    };
+
+    $first = $run('a', true);
+    $first->run();
+    $this->assertSame(73, $first->getExitCode(), $first->getErrorOutput());
+    expect(file_get_contents($this->raceDir.'/a.init-level'))->toBe('0')
+        ->and(hrsRaceProviderCalls($this, 'initialize'))->toBe(1);
+    $payment = Payment::sole();
+    expect($payment->transaction_reference)->toBe('checkout-crash')
+        ->and($payment->reservation_intent_id)->toBe($intentId)
+        ->and($payment->meta['init_state'])->toBe('in_flight')
+        ->and($payment->status)->toBe(PaymentTransactionStatus::INITIATED)
+        ->and($payment->paid_at)->toBeNull();
+
+    $second = $run('b', false);
+    $second->mustRun();
+    $result = json_decode($second->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+    expect($result['error'] ?? null)->toBe(\App\Exceptions\Payments\ChapaRequestFailedException::class)
+        ->and($result['message'] ?? null)->toBe('Existing checkout requires reconciliation')
+        ->and(hrsRaceProviderCalls($this, 'initialize'))->toBe(1)
+        ->and(Payment::sole()->id)->toBe($payment->id)
+        ->and(Reservation::count())->toBe(0);
+});
+
+it('T04 permits only one provider initialization for concurrent distinct references on one intent', function () {
+    [$online, $fixturePayment] = hrsRaceOnline($this, 'checkout-race-fixture', 'serial');
+    $intentId = $fixturePayment->reservation_intent_id;
+    $fixturePayment->delete();
+    $input = ['kind' => 'initialize', 'barrier' => 'initialize', 'intent' => $intentId];
+    $results = hrsRunRace($this, $input + ['ref' => 'checkout-race-a'], $input + ['ref' => 'checkout-race-b']);
+
+    expect(hrsRaceProviderCalls($this, 'initialize'))->toBe(1)
+        ->and(collect($results)->where('status', 200)->count())->toBe(1)
+        ->and(collect($results)->where('error', \App\Exceptions\Payments\ChapaRequestFailedException::class)->count())->toBe(1);
+    $winner = collect($results)->firstWhere('status', 200);
+    $loser = collect($results)->firstWhere('error', \App\Exceptions\Payments\ChapaRequestFailedException::class);
+    expect($winner['transaction_level'])->toBe(0)
+        ->and($loser['message'])->toBe('Existing checkout requires reconciliation');
+    $payment = Payment::sole();
+    expect($payment->transaction_reference)->toBe($winner['tx_ref'])
+        ->and($payment->meta['init_state'])->toBe('ready')
+        ->and($payment->meta['chapa_init_response']['checkout_url'])->toBe($winner['checkout_url'])
+        ->and($payment->status)->toBe(PaymentTransactionStatus::INITIATED)
+        ->and(Reservation::count())->toBe(0);
+});

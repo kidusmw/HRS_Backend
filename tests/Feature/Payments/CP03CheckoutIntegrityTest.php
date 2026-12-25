@@ -6,7 +6,6 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentTransactionStatus;
 use App\Models\Hotel;
 use App\Models\Payment;
-use App\Models\Reservation;
 use App\Models\ReservationIntent;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
