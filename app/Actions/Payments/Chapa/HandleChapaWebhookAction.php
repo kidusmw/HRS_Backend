@@ -2,7 +2,7 @@
 
 namespace App\Actions\Payments\Chapa;
 
-use App\DTO\Payments\Chapa\WebhookEventDto;
+use App\Enums\PaymentMethod;
 use App\Enums\PaymentTransactionStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\RoomStatus;
@@ -40,85 +40,66 @@ class HandleChapaWebhookAction
         }
 
         $txRef = $webhookData['tx_ref'] ?? null;
-        if (!$txRef) {
-            Log::warning('Chapa webhook missing tx_ref', ['data' => $webhookData]);
+        if (! is_string($txRef) || $txRef === '') {
+            Log::warning('Chapa webhook missing or invalid tx_ref');
+
             return;
         }
 
-        // Find payment by transaction reference
+        // Fast replay path only; never use this model for writes after network I/O.
         $payment = Payment::where('transaction_reference', $txRef)->first();
-        if (!$payment) {
-            Log::warning('Chapa webhook: payment not found', ['tx_ref' => $txRef]);
+        if (! $payment || $payment->method !== PaymentMethod::CHAPA) {
+            Log::warning('Chapa webhook: payment not found or wrong method', ['tx_ref' => $txRef]);
+
             return;
         }
 
-        // Idempotency: if already paid/refunded, do nothing
-        if (in_array($payment->status, [
-            PaymentTransactionStatus::PAID,
-            PaymentTransactionStatus::COMPLETED,
-            PaymentTransactionStatus::REFUNDED,
-        ])) {
-            Log::info('Chapa webhook: payment already processed', [
-                'tx_ref' => $txRef,
-                'current_status' => $payment->status->value,
-            ]);
+        if (ChapaSettlementRules::settled($payment)) {
             return;
         }
 
-        // Authoritative: verify via Chapa verify endpoint
         $verification = $this->chapaClient->verifyPayment($txRef);
-        $chapaStatus = strtolower($verification->chapaStatus);
 
-        // Validate amount and currency match
-        $intent = $payment->reservationIntent()->with('user')->first();
-        if (!$intent) {
-            Log::error('Chapa webhook: payment has no reservation intent', ['payment_id' => $payment->id]);
-            return;
-        }
+        DB::transaction(function () use ($txRef, $verification, $webhookData) {
+            $payments = Payment::where('transaction_reference', $txRef)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->limit(2)
+                ->get();
 
-        $verifiedAmount = (float) ($verification->raw['data']['amount'] ?? 0);
-        $verifiedCurrency = $verification->raw['data']['currency'] ?? '';
+            if ($payments->count() !== 1) {
+                Log::warning('Chapa webhook: missing or ambiguous payment', ['tx_ref' => $txRef]);
 
-        if (abs($verifiedAmount - (float) $intent->total_amount) > 0.01) {
-            Log::error('Chapa webhook: amount mismatch', [
-                'expected' => $intent->total_amount,
-                'verified' => $verifiedAmount,
-            ]);
-            $payment->status = PaymentTransactionStatus::FAILED;
-            $payment->meta = array_merge($payment->meta ?? [], [
-                'webhook_error' => 'Amount mismatch',
-                'webhook_data' => $webhookData,
-            ]);
-            $payment->save();
-            return;
-        }
+                return;
+            }
 
-        if (strtoupper($verifiedCurrency) !== strtoupper($intent->currency)) {
-            Log::error('Chapa webhook: currency mismatch', [
-                'expected' => $intent->currency,
-                'verified' => $verifiedCurrency,
-            ]);
-            $payment->status = PaymentTransactionStatus::FAILED;
-            $payment->meta = array_merge($payment->meta ?? [], [
-                'webhook_error' => 'Currency mismatch',
-                'webhook_data' => $webhookData,
-            ]);
-            $payment->save();
-            return;
-        }
+            $payment = $payments->first();
+            if (ChapaSettlementRules::settled($payment)) {
+                return;
+            }
 
-        // Atomically confirm: payment paid, intent confirmed, create reservation, assign room
-        DB::transaction(function () use ($payment, $intent, $chapaStatus, $verification, $webhookData) {
-            // Determine payment status
-            $newPaymentStatus = match ($chapaStatus) {
-                'success', 'successful', 'completed' => PaymentTransactionStatus::PAID,
-                'failed', 'cancelled' => PaymentTransactionStatus::FAILED,
-                default => PaymentTransactionStatus::PENDING,
-            };
+            $intent = $payment->reservationIntent()->lockForUpdate()->first();
+            if (! $intent || ! ChapaSettlementRules::matches($payment, $intent, $verification)) {
+                Log::warning('Chapa webhook: verification does not match recorded payment and intent', [
+                    'payment_id' => $payment->id,
+                ]);
+
+                return;
+            }
+
+            // Do not create another reservation for an already confirmed intent.
+            // Durable capture of a second external success is a B07 follow-up.
+            if ($intent->status === 'confirmed') {
+                Log::warning('Chapa webhook: intent already confirmed', ['payment_id' => $payment->id]);
+
+                return;
+            }
+
+            $newPaymentStatus = ChapaSettlementRules::status($verification, PaymentTransactionStatus::PAID);
 
             if ($newPaymentStatus === PaymentTransactionStatus::PAID) {
                 $payment->status = $newPaymentStatus;
-                $payment->paid_at = now();
+                $payment->paid_at ??= now();
                 $payment->meta = array_merge($payment->meta ?? [], [
                     'chapa_verification' => $verification->raw,
                     'webhook_data' => $webhookData,
@@ -160,9 +141,10 @@ class HandleChapaWebhookAction
                     'room_id' => $room->id,
                 ]);
             } else {
-                // Payment failed
                 $payment->status = $newPaymentStatus;
-                $intent->status = 'failed';
+                if ($newPaymentStatus === PaymentTransactionStatus::FAILED && $intent->status === 'pending') {
+                    $intent->status = 'failed';
+                }
                 $payment->meta = array_merge($payment->meta ?? [], [
                     'chapa_verification' => $verification->raw,
                     'webhook_data' => $webhookData,

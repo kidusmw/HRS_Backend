@@ -24,7 +24,7 @@ it('T02 handles pending verification before reservation fulfillment without a se
     $payment = Payment::create(['reservation_intent_id' => $intent->id, 'amount' => 200, 'currency' => 'ETB',
         'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::INITIATED, 'transaction_reference' => 'intent-only']);
     Http::fake(['https://gateway.example.test/v1/transaction/verify/intent-only' => Http::response([
-        'data' => ['status' => 'pending', 'amount' => 200, 'currency' => 'ETB'],
+        'data' => ['tx_ref' => 'intent-only', 'status' => 'pending', 'amount' => 200, 'currency' => 'ETB'],
     ])]);
     $response = $this->getJson('/api/payments/chapa/verify?tx_ref=intent-only');
     Http::assertSentCount(1);

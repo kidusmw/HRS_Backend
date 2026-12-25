@@ -31,7 +31,7 @@ it('B06 preserves a pending intent for a pending provider result', function () {
         'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::INITIATED, 'transaction_reference' => 'pending-ref']);
     Http::fake([
         'https://gateway.example.test/v1/transaction/verify/pending-ref' => Http::response([
-            'data' => ['status' => 'pending', 'amount' => 100, 'currency' => 'ETB'],
+            'data' => ['tx_ref' => 'pending-ref', 'status' => 'pending', 'amount' => 100, 'currency' => 'ETB'],
         ]),
     ]);
     $event = ['tx_ref' => 'pending-ref'];
@@ -60,7 +60,7 @@ it('B03 allocates another room when the first eligible room overlaps', function 
         'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::INITIATED, 'transaction_reference' => 'alternate-room']);
     Http::fake([
         'https://gateway.example.test/v1/transaction/verify/alternate-room' => Http::response([
-            'data' => ['status' => 'success', 'amount' => 100, 'currency' => 'ETB'],
+            'data' => ['tx_ref' => 'alternate-room', 'status' => 'success', 'amount' => 100, 'currency' => 'ETB'],
         ]),
     ]);
     $event = ['tx_ref' => 'alternate-room'];

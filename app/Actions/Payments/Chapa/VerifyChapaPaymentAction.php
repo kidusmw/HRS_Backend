@@ -40,34 +40,19 @@ class VerifyChapaPaymentAction
                 $this->rejectVerification();
             }
 
-            $chapaStatus = strtolower($verificationResponse->chapaStatus);
-            $newStatus = match ($chapaStatus) {
-                'success', 'successful', 'completed' => PaymentTransactionStatus::COMPLETED,
-                'failed', 'cancelled' => PaymentTransactionStatus::FAILED,
-                default => PaymentTransactionStatus::PENDING,
-            };
+            $intent = $payment->reservation_intent_id === null
+                ? null
+                : $payment->reservationIntent()->lockForUpdate()->first();
 
-            if ($newStatus === PaymentTransactionStatus::COMPLETED) {
-                $data = $verificationResponse->raw['data'] ?? null;
-                if (! is_array($data)
-                    || ($data['tx_ref'] ?? null) !== $payment->transaction_reference
-                    || ! is_string($data['currency'] ?? null)
-                    || strtoupper($data['currency']) !== strtoupper($payment->currency)
-                    || ($amount = $this->minorUnits($data['amount'] ?? null)) === null
-                    || $amount <= 0
-                    || $amount !== $this->minorUnits($payment->amount)) {
-                    $this->rejectVerification();
-                }
+            if (! ChapaSettlementRules::matches($payment, $intent, $verificationResponse)) {
+                $this->rejectVerification();
             }
 
-            // Do not rewrite a captured or refunded payment from a later observation.
-            if (in_array($payment->status, [
-                PaymentTransactionStatus::PAID,
-                PaymentTransactionStatus::COMPLETED,
-                PaymentTransactionStatus::REFUNDED,
-            ], true)) {
+            if (ChapaSettlementRules::settled($payment)) {
                 return $verificationResponse;
             }
+
+            $newStatus = ChapaSettlementRules::status($verificationResponse, PaymentTransactionStatus::COMPLETED);
 
             $payment->meta = array_merge($payment->meta ?? [], [
                 'chapa_verification' => $verificationResponse->raw,
@@ -101,20 +86,4 @@ class VerifyChapaPaymentAction
         ], 422));
     }
 
-    /**
-     * Payments are decimal(10, 2). Reject values outside that format instead
-     * of rounding a provider amount into equality.
-     */
-    private function minorUnits(mixed $amount): ?int
-    {
-        if (! is_string($amount) && ! is_int($amount) && ! is_float($amount)) {
-            return null;
-        }
-
-        if (! preg_match('/\A([0-9]{1,8})(?:\.([0-9]{1,2}))?\z/', (string) $amount, $parts)) {
-            return null;
-        }
-
-        return (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
-    }
 }
