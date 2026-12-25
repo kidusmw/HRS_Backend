@@ -39,4 +39,3 @@ it('B06 preserves a pending intent for a pending provider result', function () {
         ->and($intent->fresh()->status)->toBe('pending')
         ->and(Reservation::count())->toBe(0);
 });
-

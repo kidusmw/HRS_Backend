@@ -152,7 +152,6 @@ it('T03 resumes an accepted refund by verification without issuing another POST'
         ->and($this->payment->fresh()->meta['original'])->toBe('preserve');
 });
 
-
 it('T03 retries local refund finalization using the accepted ID after a reservation write fails', function () {
     $fail = true;
     Reservation::updating(function (Reservation $reservation) use (&$fail) {

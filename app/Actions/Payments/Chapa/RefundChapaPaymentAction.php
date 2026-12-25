@@ -42,7 +42,7 @@ class RefundChapaPaymentAction
             if ($payment->method !== PaymentMethod::CHAPA || ! in_array($payment->status, [
                 PaymentTransactionStatus::PAID, PaymentTransactionStatus::COMPLETED,
             ], true)) {
-                throw new PaymentNotCompletedException();
+                throw new PaymentNotCompletedException;
             }
 
             $claim = $payment->meta['refund_claim'] ?? null;
@@ -52,7 +52,7 @@ class RefundChapaPaymentAction
                     || ! $this->samePayment($payment, $claim)
                     || ! in_array($claim['state'] ?? null, ['accepted', 'initiated', 'processing', 'verification_required'], true)
                     || ! $this->validReference($claim['provider_refund_id'] ?? null)) {
-                    throw new PaymentNotCompletedException();
+                    throw new PaymentNotCompletedException;
                 }
 
                 // The 24-hour window governs initiation, not recovery of an
@@ -61,7 +61,7 @@ class RefundChapaPaymentAction
             }
 
             if (! $payment->paid_at || now()->isAfter($payment->paid_at->copy()->addHours(24))) {
-                throw new PaymentRefundWindowExpiredException();
+                throw new PaymentRefundWindowExpiredException;
             }
 
             $raw = $payment->meta['chapa_verification'] ?? null;

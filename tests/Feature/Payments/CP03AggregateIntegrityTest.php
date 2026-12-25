@@ -1,14 +1,12 @@
 <?php
 
-use App\Actions\Payments\Chapa\RefundChapaPaymentAction;
-use App\DTO\Payments\Chapa\RefundChapaPaymentRequestDto;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
+use App\Enums\UserRole;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\User;
-use App\Enums\UserRole;
 use Illuminate\Support\Facades\Http;
 
 function cp03AggregatePayment(Reservation $reservation, string $amount, string $currency, PaymentTransactionStatus $status, string $ref): Payment
@@ -56,7 +54,6 @@ it('T21 excludes foreign captures even when recalculating an already refunded ET
         ->and($reservation->fresh()->payment_status)->toBe(PaymentStatus::REFUNDED);
 });
 
-
 it('T21 exposes only matching-currency captured amounts through reservation list endpoints', function () {
     $reservation = Reservation::factory()->create(['total_amount' => '100.00', 'payment_status' => PaymentStatus::PENDING]);
     cp03AggregatePayment($reservation, '100.00', 'USD', PaymentTransactionStatus::PAID, 'projection-usd');
@@ -100,7 +97,7 @@ it('T21 recomputes the aggregate after a real refund HTTP response instead of ma
             'amount' => '40.00', 'currency' => 'ETB', 'status' => 'refunded',
         ]]),
     ]);
-    $before = $foreign->getRawOriginal();
+    $before = $foreign->fresh()->getRawOriginal();
     $this->actingAs($reservation->user, 'sanctum')->postJson("/api/customer/payments/{$a->id}/refund", ['reason' => 'Test'])->assertOk();
     expect($a->fresh()->status)->toBe(PaymentTransactionStatus::REFUNDED)
         ->and($b->fresh()->status)->toBe(PaymentTransactionStatus::PAID)

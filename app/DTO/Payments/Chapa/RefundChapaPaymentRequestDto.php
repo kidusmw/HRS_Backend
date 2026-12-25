@@ -8,7 +8,5 @@ readonly class RefundChapaPaymentRequestDto
         public int $paymentId,
         public string $reason,
         public int $actorId,
-    ) {
-    }
+    ) {}
 }
-
