@@ -85,5 +85,4 @@ class VerifyChapaPaymentAction
             'message' => 'Payment verification does not match the recorded transaction.',
         ], 422));
     }
-
 }

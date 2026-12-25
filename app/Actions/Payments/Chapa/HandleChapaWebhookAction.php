@@ -3,8 +3,8 @@
 namespace App\Actions\Payments\Chapa;
 
 use App\Enums\PaymentMethod;
-use App\Enums\PaymentTransactionStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\PaymentTransactionStatus;
 use App\Enums\RoomStatus;
 use App\Models\Payment;
 use App\Models\Reservation;
@@ -19,15 +19,14 @@ class HandleChapaWebhookAction
 {
     public function __construct(
         private ChapaClient $chapaClient
-    ) {
-    }
+    ) {}
 
     /**
      * Authoritative webhook handler: verify signature, verify via Chapa, confirm atomically
      */
     public function execute(array $webhookData, array $signatures = [], ?string $rawBody = null): void
     {
-        if (!$this->verifySignature($signatures, $rawBody)) {
+        if (! $this->verifySignature($signatures, $rawBody)) {
             Log::warning('Chapa webhook: invalid signature', [
                 'has_signatures' => !empty($signatures),
             ]);
@@ -113,7 +112,7 @@ class HandleChapaWebhookAction
 
                 // Create reservation and assign room
                 $room = $this->assignRoom($intent);
-                if (!$room) {
+                if (! $room) {
                     throw new \Exception('No available room found for reservation intent');
                 }
 
@@ -168,7 +167,7 @@ class HandleChapaWebhookAction
                 ->lockForUpdate()
                 ->first();
 
-            if (!$room) {
+            if (! $room) {
                 return null;
             }
 
