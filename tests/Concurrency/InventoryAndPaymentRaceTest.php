@@ -184,3 +184,67 @@ it('T03 never calls the external refund twice for the same payment', function ()
         }
     }
 });
+
+
+it('B07 recovers a committed capture across separate MySQL processes after inventory failure', function () {
+    [$online, $payment] = hrsRaceOnline($this, 'physical-recovery', 'serial');
+    $this->room->update(['status' => RoomStatus::MAINTENANCE]);
+    $run = function (string $worker, bool $unavailable) use ($online) {
+        $input = array_merge($online, [
+            'kind' => 'webhook-http',
+            'worker' => $worker,
+            'dir' => $this->raceDir,
+            'provider_unavailable' => $unavailable,
+        ]);
+        $process = new Process([PHP_BINARY, base_path('tests/Support/concurrency-worker.php')], base_path(), null,
+            json_encode($input, JSON_THROW_ON_ERROR), 30);
+        $process->mustRun();
+
+        return json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+    };
+
+    $first = $run('a', false);
+    $this->assertArrayNotHasKey('error', $first);
+    expect($first['status'])->toBe(503)
+        ->and($first['transaction_level'])->toBe(0)
+        ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
+        ->and($payment->fresh()->reservation_id)->toBeNull()
+        ->and($payment->fresh()->meta['fulfillment_state'])->toBe('pending')
+        ->and($payment->fresh()->meta['chapa_verification']['data']['tx_ref'])->toBe('physical-recovery')
+        ->and($payment->fresh()->paid_at)->not->toBeNull()
+        ->and(Reservation::count())->toBe(0);
+    $paidAt = $payment->fresh()->paid_at;
+    $this->room->update(['status' => RoomStatus::AVAILABLE]);
+
+    $second = $run('b', true);
+    $this->assertArrayNotHasKey('error', $second);
+    expect($second['connection'])->not->toBe($first['connection'])
+        ->and($second['status'])->toBe(200)
+        ->and($second['transaction_level'])->toBe(0)
+        ->and(hrsRaceProviderCalls($this, 'verify'))->toBe(1)
+        ->and($payment->fresh()->paid_at->eq($paidAt))->toBeTrue()
+        ->and($payment->fresh()->reservation_id)->toBe(Reservation::sole()->id)
+        ->and($payment->fresh()->meta['fulfillment_state'])->toBe('fulfilled')
+        ->and($payment->fresh()->reservationIntent->status)->toBe('confirmed')
+        ->and(Payment::count())->toBe(1);
+    fwrite(STDERR, 'CAPTURE RECOVERY DIAGNOSTICS '.json_encode([$first, $second], JSON_THROW_ON_ERROR).PHP_EOL);
+});
+
+it('T05 serializes public verification and signed webhook delivery for the same capture', function () {
+    [$online, $payment] = hrsRaceOnline($this, 'cross-path-capture', 'verify');
+    $results = hrsRunRace($this, array_merge($online, ['kind' => 'verify-http']), array_merge($online, ['kind' => 'webhook-http']));
+    foreach ($results as $result) {
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+        $this->assertSame(200, $result['status'], json_encode($result));
+        $this->assertSame(0, $result['transaction_level']);
+        $this->assertTrue($result['race_point']['reached']);
+        $this->assertTrue($result['race_point']['peer_reached_in_window']);
+    }
+    expect(hrsRaceProviderCalls($this, 'verify'))->toBe(2)
+        ->and($payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
+        ->and($payment->fresh()->paid_at)->not->toBeNull()
+        ->and($payment->fresh()->reservation_id)->toBe(Reservation::sole()->id)
+        ->and($payment->fresh()->meta['fulfillment_state'])->toBe('fulfilled')
+        ->and($payment->fresh()->reservationIntent->status)->toBe('confirmed')
+        ->and(Payment::count())->toBe(1);
+});

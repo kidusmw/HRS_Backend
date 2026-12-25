@@ -65,6 +65,9 @@ Http::fake([
         if ($input['barrier'] === 'verify') {
             $atRacePoint();
         }
+        if ($input['provider_unavailable'] ?? false) {
+            return Http::response(['message' => 'Synthetic provider outage'], 503);
+        }
         return Http::response(['data' => ['tx_ref' => $input['ref'], 'status' => 'success', 'amount' => 200, 'currency' => 'ETB']]);
     },
     'https://gateway.example.test/v1/transaction/refund' => function () use ($dir, $id, $atRacePoint) {
@@ -88,7 +91,7 @@ if ($input['barrier'] === 'overlap') {
 // Record distinct physical sessions before releasing either request.
 $connection = (int) DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
 touch("$dir/$id.ready");
-if (! awaitMarker("$dir/$peer.ready", 12.0)) {
+if ($input['barrier'] !== 'serial' && ! awaitMarker("$dir/$peer.ready", 12.0)) {
     throw new RuntimeException('Peer failed to reach start barrier.');
 }
 
@@ -104,6 +107,22 @@ try {
         $response = $kernel->handle($request);
         $result['status'] = $response->getStatusCode();
         $result['response_message'] = json_decode($response->getContent(), true)['message'] ?? null;
+        $kernel->terminate($request, $response);
+    } elseif ($input['kind'] === 'webhook-http' || $input['kind'] === 'verify-http') {
+        $body = json_encode(['tx_ref' => $input['ref']], JSON_THROW_ON_ERROR);
+        $request = $input['kind'] === 'webhook-http'
+            ? Request::create('/api/webhooks/chapa', 'POST', [], [], [], [
+                'HTTP_ACCEPT' => 'application/json',
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_CHAPA_SIGNATURE' => hash_hmac('sha256', $body, 'fake-concurrency-secret'),
+            ], $body)
+            : Request::create('/api/payments/chapa/verify?'.http_build_query(['tx_ref' => $input['ref']]), 'GET', [], [], [], [
+                'HTTP_ACCEPT' => 'application/json',
+            ]);
+        $kernel = $app->make(HttpKernel::class);
+        $response = $kernel->handle($request);
+        $result['status'] = $response->getStatusCode();
+        $result['transaction_level'] = DB::transactionLevel();
         $kernel->terminate($request, $response);
     } elseif ($input['kind'] === 'webhook') {
         $event = ['tx_ref' => $input['ref']];
