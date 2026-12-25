@@ -2,6 +2,7 @@
 
 namespace App\Actions\Payments\Chapa;
 
+use App\DTO\Payments\Chapa\VerifyChapaPaymentResponseDto;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
@@ -22,13 +23,13 @@ class HandleChapaWebhookAction
     ) {}
 
     /**
-     * Authoritative webhook handler: verify signature, verify via Chapa, confirm atomically
+     * Verify signature and capture before attempting local fulfillment.
      */
     public function execute(array $webhookData, array $signatures = [], ?string $rawBody = null): void
     {
         if (! $this->verifySignature($signatures, $rawBody)) {
             Log::warning('Chapa webhook: invalid signature', [
-                'has_signatures' => !empty($signatures),
+                'has_signatures' => ! empty($signatures),
             ]);
 
             throw new HttpResponseException(
@@ -54,27 +55,24 @@ class HandleChapaWebhookAction
         }
 
         if (ChapaSettlementRules::settled($payment)) {
+            if (ChapaSettlementRules::awaitsFulfillment($payment)) {
+                $this->fulfill($txRef);
+            }
+
             return;
         }
 
         $verification = $this->chapaClient->verifyPayment($txRef);
 
-        DB::transaction(function () use ($txRef, $verification, $webhookData) {
-            $payments = Payment::where('transaction_reference', $txRef)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->limit(2)
-                ->get();
-
-            if ($payments->count() !== 1) {
-                Log::warning('Chapa webhook: missing or ambiguous payment', ['tx_ref' => $txRef]);
-
-                return;
+        // Commit the provider observation before attempting any reservation write.
+        $shouldFulfill = DB::transaction(function () use ($txRef, $verification, $webhookData): bool {
+            $payment = $this->lockedPayment($txRef);
+            if (! $payment) {
+                return false;
             }
 
-            $payment = $payments->first();
             if (ChapaSettlementRules::settled($payment)) {
-                return;
+                return ChapaSettlementRules::awaitsFulfillment($payment);
             }
 
             $intent = $payment->reservationIntent()->lockForUpdate()->first();
@@ -83,74 +81,115 @@ class HandleChapaWebhookAction
                     'payment_id' => $payment->id,
                 ]);
 
-                return;
-            }
-
-            // Do not create another reservation for an already confirmed intent.
-            // Durable capture of a second external success is a B07 follow-up.
-            if ($intent->status === 'confirmed') {
-                Log::warning('Chapa webhook: intent already confirmed', ['payment_id' => $payment->id]);
-
-                return;
+                return false;
             }
 
             $newPaymentStatus = ChapaSettlementRules::status($verification, PaymentTransactionStatus::PAID);
 
             if ($newPaymentStatus === PaymentTransactionStatus::PAID) {
-                $payment->status = $newPaymentStatus;
-                $payment->paid_at ??= now();
-                $payment->meta = array_merge($payment->meta ?? [], [
-                    'chapa_verification' => $verification->raw,
-                    'webhook_data' => $webhookData,
-                    'verified_at' => now()->toIso8601String(),
-                ]);
-                $payment->save();
-
-                // Mark intent as confirmed
-                $intent->status = 'confirmed';
-                $intent->save();
-
-                // Create reservation and assign room
-                $room = $this->assignRoom($intent);
-                if (! $room) {
-                    throw new \Exception('No available room found for reservation intent');
-                }
-
-                $reservation = Reservation::create([
-                    'room_id' => $room->id,
-                    'user_id' => $intent->user_id,
-                    'guest_name' => $intent->user->name,
-                    'guest_email' => $intent->user->email,
-                    'guest_phone' => $intent->user->phone_number,
-                    'check_in' => $intent->check_in,
-                    'check_out' => $intent->check_out,
-                    'status' => 'confirmed',
-                    'total_amount' => $intent->total_amount,
-                    'payment_status' => PaymentStatus::PAID,
-                    'guests' => 1, // Default, can be enhanced
-                ]);
-
-                // Link payment to reservation
-                $payment->reservation_id = $reservation->id;
-                $payment->save();
-
-                Log::info('Chapa webhook: reservation confirmed', [
-                    'tx_ref' => $payment->transaction_reference,
-                    'reservation_id' => $reservation->id,
-                    'room_id' => $room->id,
-                ]);
-            } else {
-                $payment->status = $newPaymentStatus;
-                if ($newPaymentStatus === PaymentTransactionStatus::FAILED && $intent->status === 'pending') {
-                    $intent->status = 'failed';
-                }
-                $payment->meta = array_merge($payment->meta ?? [], [
-                    'chapa_verification' => $verification->raw,
+                ChapaSettlementRules::recordCapture($payment, $intent, $verification, $newPaymentStatus, [
                     'webhook_data' => $webhookData,
                 ]);
-                $payment->save();
+
+                return ChapaSettlementRules::awaitsFulfillment($payment);
+            }
+
+            $payment->status = $newPaymentStatus;
+            if ($newPaymentStatus === PaymentTransactionStatus::FAILED && $intent->status === 'pending') {
+                $intent->status = 'failed';
                 $intent->save();
             }
+            $payment->meta = array_merge($payment->meta ?? [], [
+                'chapa_verification' => $verification->raw,
+                'webhook_data' => $webhookData,
+            ]);
+            $payment->save();
+
+            return false;
+        });
+
+        if ($shouldFulfill) {
+            $this->fulfill($txRef);
+        }
+    }
+
+    private function lockedPayment(string $txRef): ?Payment
+    {
+        $payments = Payment::where('transaction_reference', $txRef)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->limit(2)
+            ->get();
+
+        if ($payments->count() !== 1 || $payments->first()->method !== PaymentMethod::CHAPA) {
+            Log::warning('Chapa webhook: missing, ambiguous or wrong-method payment', ['tx_ref' => $txRef]);
+
+            return null;
+        }
+
+        return $payments->first();
+    }
+
+    private function fulfill(string $txRef): void
+    {
+        DB::transaction(function () use ($txRef) {
+            $payment = $this->lockedPayment($txRef);
+            if (! $payment || ! ChapaSettlementRules::awaitsFulfillment($payment)) {
+                return;
+            }
+
+            $intent = $payment->reservationIntent()->lockForUpdate()->first();
+            $raw = $payment->meta['chapa_verification'] ?? null;
+            $status = is_array($raw) ? ($raw['data']['status'] ?? null) : null;
+            if (! $intent || ! is_string($status)
+                || ! ChapaSettlementRules::matches($payment, $intent, new VerifyChapaPaymentResponseDto($txRef, $status, $raw))
+                || ChapaSettlementRules::status(new VerifyChapaPaymentResponseDto($txRef, $status, $raw), PaymentTransactionStatus::PAID) !== PaymentTransactionStatus::PAID) {
+                ChapaSettlementRules::requireReconciliation($payment, 'capture_evidence_mismatch');
+
+                return;
+            }
+
+            if ($intent->status === 'confirmed' || $intent->status === 'expired'
+                || $intent->payments()->whereNotNull('reservation_id')->exists()) {
+                ChapaSettlementRules::requireReconciliation($payment, 'intent_not_fulfillable');
+
+                return;
+            }
+
+            // Preserve the existing allocation policy; CP04 owns inventory changes.
+            $room = $this->assignRoom($intent);
+            if (! $room) {
+                throw new HttpResponseException(response()->json([
+                    'message' => 'Payment captured; reservation fulfillment is pending.',
+                ], 503));
+            }
+
+            $reservation = Reservation::create([
+                'room_id' => $room->id,
+                'user_id' => $intent->user_id,
+                'guest_name' => $intent->user->name,
+                'guest_email' => $intent->user->email,
+                'guest_phone' => $intent->user->phone_number,
+                'check_in' => $intent->check_in,
+                'check_out' => $intent->check_out,
+                'status' => 'confirmed',
+                'total_amount' => $intent->total_amount,
+                'payment_status' => PaymentStatus::PAID,
+                'guests' => 1,
+            ]);
+
+            $payment->reservation_id = $reservation->id;
+            $payment->meta = array_merge($payment->meta ?? [], ['fulfillment_state' => 'fulfilled']);
+            $payment->save();
+
+            $intent->status = 'confirmed';
+            $intent->save();
+
+            Log::info('Chapa webhook: reservation confirmed', [
+                'tx_ref' => $payment->transaction_reference,
+                'reservation_id' => $reservation->id,
+                'room_id' => $room->id,
+            ]);
         });
     }
 

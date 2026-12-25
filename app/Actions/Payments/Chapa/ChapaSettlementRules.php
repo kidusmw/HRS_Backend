@@ -54,6 +54,56 @@ final class ChapaSettlementRules
     }
 
     /**
+     * Caller holds the payment and, where applicable, intent row locks.
+     * Capture does not establish that a reservation has been fulfilled.
+     */
+    public static function recordCapture(Payment $payment, ?ReservationIntent $intent, VerifyChapaPaymentResponseDto $verification, PaymentTransactionStatus $status, array $extra = []): void
+    {
+        $payment->status = $status;
+        $payment->paid_at ??= now();
+        $payment->meta = array_merge($payment->meta ?? [], $extra, [
+            'chapa_verification' => $verification->raw,
+            'verified_at' => now()->toIso8601String(),
+        ]);
+
+        if ($intent && ! $payment->reservation_id) {
+            $blocked = $intent->status === 'confirmed' || $intent->status === 'expired'
+                || $intent->payments()->whereNotNull('reservation_id')->exists();
+            $payment->meta = array_merge($payment->meta, [
+                'fulfillment_state' => $blocked ? 'reconciliation_required' : 'pending',
+            ]);
+            if ($blocked) {
+                self::requireReconciliation($payment, 'intent_not_fulfillable');
+
+                return;
+            }
+        }
+
+        $payment->save();
+    }
+
+    public static function awaitsFulfillment(Payment $payment): bool
+    {
+        return in_array($payment->status, [
+            PaymentTransactionStatus::PAID,
+            PaymentTransactionStatus::COMPLETED,
+        ], true)
+            && $payment->paid_at !== null
+            && $payment->reservation_id === null
+            && $payment->reservation_intent_id !== null
+            && ($payment->meta['fulfillment_state'] ?? null) === 'pending';
+    }
+
+    public static function requireReconciliation(Payment $payment, string $reason): void
+    {
+        $payment->meta = array_merge($payment->meta ?? [], [
+            'fulfillment_state' => 'reconciliation_required',
+            'reconciliation_reason' => $reason,
+        ]);
+        $payment->save();
+    }
+
+    /**
      * Payments are decimal(10, 2). Reject excess precision instead of rounding.
      */
     private static function minorUnits(mixed $amount): ?int

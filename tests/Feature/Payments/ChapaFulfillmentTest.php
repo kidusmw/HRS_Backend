@@ -32,7 +32,7 @@ beforeEach(function () {
 
 it('fulfills a verified payment and ignores a sequential replay', function () {
     $this->mock(ChapaClient::class, fn ($mock) => $mock->shouldReceive('verifyPayment')->with('test-tx')->once()
-        ->andReturn(new VerifyChapaPaymentResponseDto('test-tx', 'success', ['data' => ['tx_ref' => 'test-tx', 'amount' => 200, 'currency' => 'ETB']])));
+        ->andReturn(new VerifyChapaPaymentResponseDto('test-tx', 'success', ['data' => ['tx_ref' => 'test-tx', 'status' => 'success', 'amount' => 200, 'currency' => 'ETB']])));
     $action = app(HandleChapaWebhookAction::class);
     $action->execute($this->event, $this->signatures, $this->body);
     $paidAt = $this->payment->fresh()->paid_at;

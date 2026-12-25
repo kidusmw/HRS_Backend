@@ -54,25 +54,22 @@ class VerifyChapaPaymentAction
 
             $newStatus = ChapaSettlementRules::status($verificationResponse, PaymentTransactionStatus::COMPLETED);
 
-            $payment->meta = array_merge($payment->meta ?? [], [
-                'chapa_verification' => $verificationResponse->raw,
-                'verified_at' => now()->toIso8601String(),
-            ]);
-
-            // Until capture and fulfillment share one transition, the webhook owns
-            // intent-only success. Recording COMPLETED here would suppress fulfillment.
-            if ($newStatus === PaymentTransactionStatus::COMPLETED && ! $payment->reservation_id) {
-                $payment->save();
-
-                return $verificationResponse;
-            }
-
-            $payment->status = $newStatus;
             if ($newStatus === PaymentTransactionStatus::COMPLETED) {
-                $payment->paid_at ??= now();
+                ChapaSettlementRules::recordCapture(
+                    $payment,
+                    $intent,
+                    $verificationResponse,
+                    $intent && ! $payment->reservation_id ? PaymentTransactionStatus::PAID : $newStatus,
+                );
+            } else {
+                $payment->status = $newStatus;
+                $payment->meta = array_merge($payment->meta ?? [], [
+                    'chapa_verification' => $verificationResponse->raw,
+                    'verified_at' => now()->toIso8601String(),
+                ]);
+                $payment->save();
             }
 
-            $payment->save();
             $payment->reservation?->calculatePaymentStatus();
 
             return $verificationResponse;
