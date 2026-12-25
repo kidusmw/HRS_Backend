@@ -85,16 +85,9 @@ class ReservationController extends Controller
 
         // Add amount_paid and currency to each reservation
         $reservations->getCollection()->transform(function ($reservation) {
-            // Calculate amount paid from completed/paid payments
-            $amountPaid = (float) $reservation->payments
-                ->whereIn('status', [
-                    PaymentTransactionStatus::PAID,
-                    PaymentTransactionStatus::COMPLETED,
-                ])
-                ->sum('amount');
+            $amountPaid = $reservation->capturedMinorUnits($reservation->payments) / 100;
 
-            // Get currency from first payment, default to ETB
-            $currency = $reservation->payments->first()?->currency ?? 'ETB';
+            $currency = Reservation::CURRENCY;
 
             // Add computed fields to the reservation
             $reservation->amount_paid = $amountPaid;

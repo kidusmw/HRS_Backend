@@ -5,7 +5,6 @@ namespace App\Actions\Payments\Chapa;
 use App\DTO\Payments\Chapa\RefundChapaPaymentRequestDto;
 use App\DTO\Payments\Chapa\VerifyChapaPaymentResponseDto;
 use App\Enums\PaymentMethod;
-use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
 use App\Exceptions\Payments\ChapaRequestFailedException;
 use App\Exceptions\Payments\PaymentNotCompletedException;
@@ -173,13 +172,9 @@ class RefundChapaPaymentAction
             $this->saveClaim($payment, $current);
             if ($sameLinks) {
                 if ($reservation) {
-                    if ($reservation->payments()->whereIn('status', ['paid', 'completed'])->exists()) {
-                        // CP03-F will consolidate currency-aware aggregation.
-                        $reservation->calculatePaymentStatus();
-                    } else {
-                        $reservation->payment_status = PaymentStatus::REFUNDED;
-                        $reservation->save();
-                    }
+                    $reservation->calculatePaymentStatus(
+                        confirmedRefund: strtoupper($payment->currency) === Reservation::CURRENCY,
+                    );
                 }
                 if ($intent && ! $intent->payments()->whereIn('status', ['paid', 'completed'])->exists()) {
                     $intent->status = 'failed';

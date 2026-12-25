@@ -52,6 +52,10 @@ class VerifyChapaPaymentAction
                 return $verificationResponse;
             }
 
+            // Serialize distinct payments contributing to one reservation.
+            // Acquire before writing payment status; same order as refund.
+            $reservation = $payment->reservation()->lockForUpdate()->first();
+
             $newStatus = ChapaSettlementRules::status($verificationResponse, PaymentTransactionStatus::COMPLETED);
 
             if ($newStatus === PaymentTransactionStatus::COMPLETED) {
@@ -70,7 +74,7 @@ class VerifyChapaPaymentAction
                 $payment->save();
             }
 
-            $payment->reservation?->calculatePaymentStatus();
+            $reservation?->calculatePaymentStatus();
 
             return $verificationResponse;
         });
