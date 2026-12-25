@@ -106,7 +106,7 @@ final class ChapaSettlementRules
     /**
      * Payments are decimal(10, 2). Reject excess precision instead of rounding.
      */
-    private static function minorUnits(mixed $amount): ?int
+    public static function minorUnits(mixed $amount): ?int
     {
         if (! is_string($amount) && ! is_int($amount) && ! is_float($amount)) {
             return null;
