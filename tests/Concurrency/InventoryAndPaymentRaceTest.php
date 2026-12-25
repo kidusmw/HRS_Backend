@@ -168,8 +168,9 @@ it('T03 never calls the external refund twice for the same payment', function ()
     $reservation = Reservation::factory()->create(['room_id' => $this->room->id, 'total_amount' => 200, 'payment_status' => PaymentStatus::PAID]);
     $payment = Payment::create(['reservation_id' => $reservation->id, 'amount' => 200, 'currency' => 'ETB',
         'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::PAID, 'paid_at' => now(),
-        'transaction_reference' => 'duplicate-refund']);
-    $input = ['kind' => 'refund', 'barrier' => 'refund', 'payment' => $payment->id];
+        'transaction_reference' => 'duplicate-refund',
+        'meta' => ['chapa_verification' => ['data' => ['tx_ref' => 'duplicate-refund', 'reference' => 'provider-duplicate-refund', 'status' => 'success', 'amount' => '200.00', 'currency' => 'ETB']]]]);
+    $input = ['kind' => 'refund', 'barrier' => 'refund', 'payment' => $payment->id, 'actor' => $reservation->user_id];
     $results = hrsRunRace($this, $input, $input);
     $this->assertSame(1, hrsRaceProviderCalls($this, 'refund'), json_encode($results));
     expect($payment->fresh()->status)->toBe(PaymentTransactionStatus::REFUNDED)

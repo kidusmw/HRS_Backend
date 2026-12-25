@@ -15,7 +15,16 @@ beforeEach(function () {
     $this->travelTo(now()->setDate(2026, 1, 10)->startOfDay());
     config(['services.chapa.base_url' => 'https://gateway.example.test/v1', 'services.chapa.secret_key' => 'fake-refund-key']);
     Http::preventStrayRequests();
-    Http::fake(['https://gateway.example.test/v1/transaction/refund' => Http::response(['data' => ['status' => 'refunded']])]);
+    Http::fake([
+        'https://gateway.example.test/v1/refund/provider-ownership' => Http::response(['status' => 'success', 'data' => ['ref_id' => 'ownership-refund-id']]),
+        'https://gateway.example.test/v1/refund/ownership-refund-id/verify' => function () {
+            $claim = Payment::where('transaction_reference', 'refund-ownership')->sole()->meta['refund_claim'];
+
+            return Http::response(['status' => 'success', 'data' => ['ref_id' => 'ownership-refund-id',
+                'payment_reference' => 'provider-ownership', 'merchant_reference' => $claim['merchant_reference'],
+                'amount' => '100.00', 'currency' => 'ETB', 'status' => 'refunded']]);
+        },
+    ]);
     $this->owner = User::factory()->create();
     $this->other = User::factory()->create();
     $this->hotel = Hotel::factory()->create();
@@ -34,7 +43,8 @@ beforeEach(function () {
         return Payment::create(['reservation_id' => $reservation?->id, 'reservation_intent_id' => $intent?->id,
             'amount' => 100, 'currency' => 'ETB', 'method' => PaymentMethod::CHAPA,
             'status' => PaymentTransactionStatus::PAID, 'paid_at' => now()->subHour(),
-            'transaction_reference' => 'refund-ownership']);
+            'transaction_reference' => 'refund-ownership',
+            'meta' => ['chapa_verification' => ['data' => ['tx_ref' => 'refund-ownership', 'reference' => 'provider-ownership', 'status' => 'success', 'amount' => '100.00', 'currency' => 'ETB']]]]);
     };
 });
 
@@ -42,8 +52,9 @@ it('B01 permits an owner to refund an owned payment', function (bool $reservatio
     $payment = ($this->makePayment)($reservation ? $this->owner : null, $intent ? $this->owner : null);
     $this->actingAs($this->owner, 'sanctum')
         ->postJson("/api/customer/payments/{$payment->id}/refund", ['reason' => 'Test'])->assertOk();
-    Http::assertSentCount(1);
-    Http::assertSent(fn ($request) => $request->method() === 'POST' && $request['tx_ref'] === 'refund-ownership');
+    Http::assertSentCount(2);
+    Http::assertSent(fn ($request) => $request->method() === 'POST' && $request->url() === 'https://gateway.example.test/v1/refund/provider-ownership');
+    Http::assertSent(fn ($request) => $request->method() === 'GET' && $request->url() === 'https://gateway.example.test/v1/refund/ownership-refund-id/verify');
     expect($payment->fresh()->status)->toBe(PaymentTransactionStatus::REFUNDED);
     if ($reservation) {
         expect($payment->fresh()->reservation->payment_status)->toBe(PaymentStatus::REFUNDED);

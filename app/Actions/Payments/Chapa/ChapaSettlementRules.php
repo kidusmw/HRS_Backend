@@ -104,6 +104,7 @@ final class ChapaSettlementRules
             && $payment->paid_at !== null
             && $payment->reservation_id === null
             && $payment->reservation_intent_id !== null
+            && ! isset($payment->meta['refund_claim'])
             && ($payment->meta['fulfillment_state'] ?? null) === 'pending';
     }
 

@@ -33,7 +33,7 @@ beforeEach(function () {
             ],
         ]],
     ]);
-    $this->dto = new RefundChapaPaymentRequestDto($this->payment->id, 'Synthetic refund');
+    $this->dto = new RefundChapaPaymentRequestDto($this->payment->id, 'Synthetic refund', $this->reservation->user_id);
 });
 
 function cp03RefundBody(string $status, string $amount = '200.00', string $currency = 'ETB', string $paymentReference = 'provider-payment'): array
@@ -44,11 +44,19 @@ function cp03RefundBody(string $status, string $amount = '200.00', string $curre
     ]];
 }
 
+function cp03RefundVerification(string $status, string $amount = '200.00', string $currency = 'ETB', string $paymentReference = 'provider-payment'): array
+{
+    $body = cp03RefundBody($status, $amount, $currency, $paymentReference);
+    $body['data']['merchant_reference'] = Payment::where('transaction_reference', 'merchant-payment')->sole()->meta['refund_claim']['merchant_reference'];
+
+    return $body;
+}
+
 function cp03TryRefund(RefundChapaPaymentRequestDto $dto): void
 {
     try {
         app(RefundChapaPaymentAction::class)->execute($dto);
-    } catch (ChapaRequestFailedException $exception) {
+    } catch (ChapaRequestFailedException|\App\Exceptions\Payments\PaymentNotCompletedException $exception) {
         // Domain rejection is acceptable for a nonterminal/uncertain result.
         // Arbitrary runtime errors are not swallowed.
     }
@@ -67,7 +75,7 @@ it('T03 uses the provider payment reference, explicit amount and unique refund r
         // The assertion below requires the documented endpoint, not this route.
         'https://gateway.example.test/v1/transaction/refund' => $observe,
         'https://gateway.example.test/v1/refund/provider-payment' => $observe,
-        'https://gateway.example.test/v1/refund/provider-refund/verify' => Http::response(cp03RefundBody('refunded')),
+        'https://gateway.example.test/v1/refund/provider-refund/verify' => fn () => Http::response(cp03RefundVerification('refunded')),
     ]);
 
     app(RefundChapaPaymentAction::class)->execute($this->dto);
@@ -87,7 +95,7 @@ it('T03 does not mark a refund terminal from nonterminal or inconsistent evidenc
     Http::fake([
         'https://gateway.example.test/v1/transaction/refund' => Http::response($body),
         'https://gateway.example.test/v1/refund/provider-payment' => Http::response($body),
-        'https://gateway.example.test/v1/refund/provider-refund/verify' => Http::response($body),
+        'https://gateway.example.test/v1/refund/provider-refund/verify' => fn () => Http::response(cp03RefundVerification($status, $amount, $currency, $providerPayment)),
     ]);
     cp03TryRefund($this->dto);
     expect(Http::recorded(fn ($request) => $request->method() === 'POST'))->toHaveCount(1);
@@ -120,12 +128,13 @@ it('T03 retains a durable refund claim after an ambiguous timeout and forbids an
 });
 
 it('T03 resumes an accepted refund by verification without issuing another POST', function () {
+    $verificationCalls = 0;
     Http::fake([
         'https://gateway.example.test/v1/transaction/refund' => Http::response(cp03RefundBody('initiated')),
         'https://gateway.example.test/v1/refund/provider-payment' => Http::response(cp03RefundBody('initiated')),
-        'https://gateway.example.test/v1/refund/provider-refund/verify' => Http::sequence()
-            ->push(cp03RefundBody('processing'))
-            ->push(cp03RefundBody('refunded')),
+        'https://gateway.example.test/v1/refund/provider-refund/verify' => function () use (&$verificationCalls) {
+            return Http::response(cp03RefundVerification(++$verificationCalls === 1 ? 'processing' : 'refunded'));
+        },
     ]);
     cp03TryRefund($this->dto);
     expect($this->payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)

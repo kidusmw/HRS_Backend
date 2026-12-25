@@ -89,10 +89,17 @@ Http::fake([
         }
         return Http::response(['data' => ['tx_ref' => $input['ref'], 'status' => 'success', 'amount' => 200, 'currency' => 'ETB']]);
     },
-    'https://gateway.example.test/v1/transaction/refund' => function () use ($dir, $id, $atRacePoint) {
+    'https://gateway.example.test/v1/refund/provider-duplicate-refund' => function () use ($dir, $id, $atRacePoint) {
         file_put_contents("$dir/$id.refund", "refund\n", FILE_APPEND | LOCK_EX);
         $atRacePoint();
-        return Http::response(['data' => ['status' => 'refunded']]);
+        return Http::response(['status' => 'success', 'data' => ['ref_id' => 'duplicate-refund-id']]);
+    },
+    'https://gateway.example.test/v1/refund/duplicate-refund-id/verify' => function () use ($input) {
+        $claim = \App\Models\Payment::findOrFail($input['payment'])->meta['refund_claim'];
+
+        return Http::response(['status' => 'success', 'data' => ['ref_id' => 'duplicate-refund-id',
+            'payment_reference' => 'provider-duplicate-refund', 'merchant_reference' => $claim['merchant_reference'],
+            'amount' => '200.00', 'currency' => 'ETB', 'status' => 'refunded']]);
     },
 ]);
 
@@ -160,7 +167,7 @@ try {
         $result['tx_ref'] = $response->txRef;
         $result['transaction_level'] = DB::transactionLevel();
     } elseif ($input['kind'] === 'refund') {
-        $app->make(RefundChapaPaymentAction::class)->execute(new RefundChapaPaymentRequestDto($input['payment'], 'Concurrent test'));
+        $app->make(RefundChapaPaymentAction::class)->execute(new RefundChapaPaymentRequestDto($input['payment'], 'Concurrent test', $input['actor']));
         $result['status'] = 200;
     } else {
         throw new RuntimeException('Unknown worker kind.');

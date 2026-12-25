@@ -121,6 +121,7 @@ class ChapaPaymentController extends Controller
         $dto = new RefundChapaPaymentRequestDto(
             paymentId: $paymentId,
             reason: $request->input('reason'),
+            actorId: $userId,
         );
 
         $this->refundAction->execute($dto);
