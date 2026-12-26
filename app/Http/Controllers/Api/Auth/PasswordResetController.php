@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\Api\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 
 class PasswordResetController extends Controller
 {
@@ -16,7 +17,7 @@ class PasswordResetController extends Controller
      * Send a password reset link to the given email.
      * Endpoint: POST /api/password/forgot
      * Body: { email: string }
-     * 
+     *
      * Security: Always returns identical response regardless of email existence
      * to prevent user enumeration attacks.
      */
@@ -27,24 +28,50 @@ class PasswordResetController extends Controller
         ]);
 
         // Rate limiting to prevent abuse
-        $key = 'password-reset:' . $request->ip();
+        $key = 'password-reset:'.$request->ip();
         if (RateLimiter::tooManyAttempts($key, 5)) {
             $seconds = RateLimiter::availableIn($key);
+
             return response()->json([
-                'message' => 'Too many password reset attempts. Please try again in ' . $seconds . ' seconds.'
+                'message' => 'Too many password reset attempts. Please try again in '.$seconds.' seconds.',
             ], 429);
         }
 
         // Always return identical response to prevent user enumeration
         // Laravel's Password::sendResetLink() handles internal validation securely
-        Password::sendResetLink(['email' => $validated['email']]);
+        $delivery = DB::transaction(function () use ($validated) {
+            $user = User::where('email', $validated['email'])->lockForUpdate()->first();
+            if (! $user) {
+                return null;
+            }
+
+            $delivery = null;
+            Password::sendResetLink(['email' => $user->email], function ($recipient, $token) use (&$delivery) {
+                $delivery = [$recipient, $token];
+
+                return Password::RESET_LINK_SENT;
+            });
+
+            return $delivery;
+        });
+
+        // Deliver after releasing the account lock; keep the response generic.
+        if ($delivery !== null) {
+            try {
+                [$recipient, $token] = $delivery;
+                $recipient->sendPasswordResetNotification($token);
+            } catch (\Throwable $e) {
+                // Preserve the generic response, including transport failures.
+                // The broker's normal throttle governs a subsequent retry.
+            }
+        }
 
         // Increment rate limiter
         RateLimiter::hit($key, 300); // 5 minutes
 
         // Generic response regardless of whether email exists
         return response()->json([
-            'message' => 'If your email exists in our records, you will receive a password reset link.'
+            'message' => 'If your email exists in our records, you will receive a password reset link.',
         ]);
     }
 
@@ -52,7 +79,7 @@ class PasswordResetController extends Controller
      * Reset the given user's password.
      * Endpoint: POST /api/password/reset
      * Body: { token: string, email: string, password: string, password_confirmation: string }
-     * 
+     *
      * Security: Returns generic error messages to prevent user enumeration
      * and token information leakage.
      */
@@ -64,26 +91,33 @@ class PasswordResetController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $status = Password::reset(
-            [
-                'email' => $validated['email'],
-                'password' => $validated['password'],
-                'password_confirmation' => $request->input('password_confirmation'),
-                'token' => $validated['token'],
-            ],
-            function ($user) use ($validated) {
-                // Update the user's password
-                $user->forceFill([
-                    'password' => Hash::make($validated['password']),
-                    'remember_token' => Str::random(60),
-                ])->save();
-
-                // Revoke all existing personal access tokens (Sanctum)
-                if (method_exists($user, 'tokens')) {
-                    $user->tokens()->delete();
-                }
+        $status = DB::transaction(function () use ($validated, $request) {
+            $user = User::where('email', $validated['email'])->lockForUpdate()->first();
+            if (! $user) {
+                return Password::INVALID_USER;
             }
-        );
+
+            return Password::reset(
+                [
+                    'email' => $validated['email'],
+                    'password' => $validated['password'],
+                    'password_confirmation' => $request->input('password_confirmation'),
+                    'token' => $validated['token'],
+                ],
+                function ($user) use ($validated) {
+                    // Update the user's password
+                    $user->forceFill([
+                        'password' => Hash::make($validated['password']),
+                        'remember_token' => Str::random(60),
+                    ])->save();
+
+                    // Revoke all existing personal access tokens (Sanctum)
+                    if (method_exists($user, 'tokens')) {
+                        $user->tokens()->delete();
+                    }
+                }
+            );
+        });
 
         if ($status === Password::PASSWORD_RESET) {
             return response()->json([
@@ -97,5 +131,3 @@ class PasswordResetController extends Controller
         ], 400);
     }
 }
-
-

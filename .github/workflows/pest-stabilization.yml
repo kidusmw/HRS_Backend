@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - stabilization/cp01-test-and-audit
+      - stabilization/cp02-security
+      - 'fix/cp02-*'
   workflow_dispatch:
 
 permissions:
@@ -26,6 +28,8 @@ jobs:
         include:
           - database: mysql
             suite: concurrency
+          - database: mysql
+            suite: security-concurrency
           - database: mysql
             suite: restore
           - database: mysql
@@ -52,7 +56,7 @@ jobs:
           --health-timeout=5s
           --health-retries=12
     env:
-      HRS_CONCURRENCY_TESTS: ${{ matrix.suite == 'concurrency' && '1' || '0' }}
+      HRS_CONCURRENCY_TESTS: ${{ (matrix.suite == 'concurrency' || matrix.suite == 'security-concurrency') && '1' || '0' }}
       APP_ENV: testing
       APP_DEBUG: "false"
       APP_URL: http://localhost
@@ -112,7 +116,10 @@ jobs:
         run: vendor/bin/pest tests/Regression --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
       - name: Run independent-process MySQL concurrency regressions
         if: matrix.suite == 'concurrency'
-        run: vendor/bin/pest tests/Concurrency --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+        run: vendor/bin/pest tests/Concurrency/InventoryAndPaymentRaceTest.php --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+      - name: Run independent-process MySQL credential races
+        if: matrix.suite == 'security-concurrency'
+        run: vendor/bin/pest tests/Concurrency/CredentialRaceTest.php --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
       - name: Rehearse disposable MySQL dump and restore
         if: matrix.suite == 'restore'
         env:
