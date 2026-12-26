@@ -49,3 +49,33 @@ Second run 51962223087: direct invocation still failed because the exact install
 ## Functional qualification and final targeted probe
 
 Run 51962424013 at 9eba635a81184bec0f4acd8b2194d645a82d3c31: PHP 8.2 and 8.3 dev installations, real local stdio MCP initialize/tools/list (nine advertised tools), and SQLite baseline 233/1230 on each passed. Both no-dev installs passed. Main/candidate comparison 162/28 advisory IDs, no new IDs. Strict audit remains red. The disposable resolution probe identified locked Collision v8.8.2 as incompatible with patched Pest 3.8.x/PHPUnit 11.5.x; add Collision to the explicit allow-list, no root version changes or advisory bypass. Emit exact lock delta only if Composer resolves. This is an assessment, not authorization to adopt an arbitrary dependency update or a clean audit claim. Existing functional qualification applies to the unchanged lock only.
+
+## Candidate lock — targeted security remediation
+
+Run 51968576201, job 160677972187 resolved all 28 remaining advisory IDs without changing root manifest constraints or disabling security checks. Composer audit reported zero. The lock is reconstructed from exact Composer package records, order and metadata emitted by the resolver, with version deltas cross-checked. New candidate must independently pass locked install, strict audit, local MCP smoke and baseline tests. Add a disposable MySQL baseline check because the new lock changes runtime dependencies as well as test tooling. No application logic changed. Remove the now-completed disposable resolution job; retain strict audit and pinned-main comparison.
+
+| Section | Package | Prior | Resolved |
+|---|---|---|---|
+| PROD | firebase/php-jwt | v6.11.1 | v7.3.1 |
+| PROD | laravel/socialite | v5.24.0 | v5.33.0 |
+| PROD | nesbot/carbon | 3.16.1 | 3.17.0 |
+| PROD | nikic/php-parser | v5.6.1 | v5.10.0 |
+| PROD | nunomaduro/termwind | v2.3.1 | v2.4.1 |
+| PROD | paragonie/random_compat | v9.99.100 | — |
+| PROD | phpseclib/phpseclib | 3.0.47 | 4.0.5 |
+| PROD | psy/psysh | v0.12.12 | v0.12.24 |
+| PROD | symfony/console | v7.3.4 | v7.4.27 |
+| PROD | symfony/polyfill-php82 | — | v1.43.0 |
+| DEV | brianium/paratest | v7.8.4 | v7.8.6 |
+| DEV | fidry/cpu-core-counter | 1.3.0 | 1.5.0 |
+| DEV | filp/whoops | 2.18.4 | 2.19.5 |
+| DEV | laravel/pint | v1.25.1 | v1.30.7 |
+| DEV | nunomaduro/collision | v8.8.2 | v8.10.0 |
+| DEV | pestphp/pest | v3.8.4 | v3.8.7 |
+| DEV | phpunit/php-code-coverage | 11.0.11 | 11.0.12 |
+| DEV | phpunit/php-file-iterator | 5.1.0 | 5.1.1 |
+| DEV | phpunit/phpunit | 11.5.33 | 11.5.56 |
+| DEV | sebastian/comparator | 6.3.2 | 6.3.3 |
+| DEV | theseer/tokenizer | 1.2.3 | 1.3.1 |
+
+In particular firebase/php-jwt 6 → 7 and phpseclib 3 → 4 are transitive major upgrades through Socialite. Baseline and mocked OAuth tests do not prove live provider behavior; qualify the frozen security and financial suites after dependency reconciliation. Existing stabilization branches remain unmerged. No live provider calls.
