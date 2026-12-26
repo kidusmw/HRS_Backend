@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Manager;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -19,15 +20,19 @@ class EmployeeController extends Controller
         $query = User::query()
             ->where('role', 'receptionist')
             ->where('hotel_id', $hotelId)
-            ->with('supervisor');
+            ->with(['supervisor' => fn ($query) => $query
+                ->where('hotel_id', $hotelId)
+                ->where('role', UserRole::MANAGER->value)]);
 
         if ($search) {
-            $query->where(function ($q) use ($search) {
+            $query->where(function ($q) use ($search, $hotelId) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
                     ->orWhere('phone_number', 'like', "%{$search}%")
-                    ->orWhereHas('supervisor', function ($subQ) use ($search) {
-                        $subQ->where('name', 'like', "%{$search}%");
+                    ->orWhereHas('supervisor', function ($subQ) use ($search, $hotelId) {
+                        $subQ->where('hotel_id', $hotelId)
+                            ->where('role', UserRole::MANAGER->value)
+                            ->where('name', 'like', "%{$search}%");
                     });
             });
         }
@@ -36,7 +41,8 @@ class EmployeeController extends Controller
 
         // Transform the data to include supervision information
         $transformedData = $paginated->getCollection()->map(function ($employee) use ($manager) {
-            $underSupervision = $employee->supervisor_id === $manager->id;
+            $underSupervision = $employee->supervisor !== null
+                && $employee->supervisor->id === $manager->id;
             $managerName = null;
             
             if (!$underSupervision && $employee->supervisor) {

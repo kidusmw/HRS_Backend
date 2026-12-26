@@ -41,6 +41,7 @@ class AttendanceController extends Controller
         foreach ($receptionists as $receptionist) {
             // Check if there's an existing attendance record for this date
             $existingRecord = AttendanceRecord::where('user_id', $receptionist->id)
+                ->where('hotel_id', $hotelId)
                 ->whereDate('date', $date->toDateString())
                 ->first();
 
@@ -50,6 +51,7 @@ class AttendanceController extends Controller
             } else {
                 // Calculate attendance based on login time from audit logs
                 $loginLog = AuditLog::where('user_id', $receptionist->id)
+                    ->where('hotel_id', $hotelId)
                     ->where('action', 'user.login')
                     ->whereDate('timestamp', $date->toDateString())
                     ->orderBy('timestamp', 'asc')
@@ -97,7 +99,9 @@ class AttendanceController extends Controller
         // Load user relationships and transform to match frontend expectations
         $transformedRecords = [];
         foreach ($attendanceRecords as $record) {
-            $record->load('user');
+            $record->load(['user' => fn ($query) => $query
+                ->where('hotel_id', $hotelId)
+                ->where('role', UserRole::RECEPTIONIST->value)]);
             $transformedRecords[] = [
                 'id' => $record->id,
                 'employeeId' => $record->user_id, // Frontend expects employeeId

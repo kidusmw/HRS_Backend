@@ -190,7 +190,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(functi
  * Base: /api/manager/*
  * All routes are hotel-scoped to the authenticated manager's hotel_id
  */
-Route::prefix('manager')->middleware(['auth:sanctum', 'role:manager'])->group(function () {
+Route::prefix('manager')->middleware(['auth:sanctum', 'role:manager', 'manager.hotel'])->group(function () {
     // Dashboard
     Route::get('/dashboard', [ManagerDashboardController::class, 'show']);
 

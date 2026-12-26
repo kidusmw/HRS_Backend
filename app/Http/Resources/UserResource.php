@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\UserRole;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use App\Support\Media;
@@ -28,11 +29,18 @@ class UserResource extends JsonResource
             'createdAt' => $this->created_at?->toIso8601String(),
             'updatedAt' => $this->updated_at?->toIso8601String(),
             'supervisor' => $this->whenLoaded('supervisor', function () {
-                return $this->supervisor ? [
-                    'id' => $this->supervisor->id,
-                    'name' => $this->supervisor->name,
-                    'email' => $this->supervisor->email,
-                ] : null;
+                $supervisor = $this->supervisor;
+                if ($this->hotel_id === null || ! $supervisor
+                    || $supervisor->hotel_id !== $this->hotel_id
+                    || $supervisor->role !== UserRole::MANAGER) {
+                    return null;
+                }
+
+                return [
+                    'id' => $supervisor->id,
+                    'name' => $supervisor->name,
+                    'email' => $supervisor->email,
+                ];
             }, null),
         ];
     }
