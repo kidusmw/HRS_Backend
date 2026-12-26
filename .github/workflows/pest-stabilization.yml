@@ -7,6 +7,11 @@ on:
       - stabilization/cp02-security
       - 'fix/cp02-*'
   workflow_dispatch:
+    inputs:
+      include_mysql:
+        description: 'Opt in to preserved MySQL qualification (not required for SQLite stabilization)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,27 +27,11 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix:
-        database: [sqlite, mysql]
-        suite: [baseline, regression]
-        include:
-          - database: mysql
-            suite: concurrency
-          - database: mysql
-            suite: security-concurrency
-          - database: mysql
-            suite: restore
-          - database: mysql
-            suite: archive
-          - database: sqlite
-            suite: mutation
-          - database: sqlite
-            suite: coverage
-          - database: sqlite
-            suite: style
+      # Keep engine-specific evidence available by explicit opt-in; push runs use SQLite only.
+      matrix: ${{ fromJSON(inputs.include_mysql && '{"include":[{"database":"sqlite","suite":"baseline"},{"database":"sqlite","suite":"regression"},{"database":"sqlite","suite":"mutation"},{"database":"sqlite","suite":"coverage"},{"database":"sqlite","suite":"style"},{"database":"mysql","suite":"baseline"},{"database":"mysql","suite":"regression"},{"database":"mysql","suite":"concurrency"},{"database":"mysql","suite":"security-concurrency"},{"database":"mysql","suite":"restore"},{"database":"mysql","suite":"archive"}]}' || '{"include":[{"database":"sqlite","suite":"baseline"},{"database":"sqlite","suite":"regression"},{"database":"sqlite","suite":"mutation"},{"database":"sqlite","suite":"coverage"},{"database":"sqlite","suite":"style"}]}') }}
     services:
       mysql:
-        image: mysql:8.0
+        image: ${{ matrix.database == 'mysql' && 'mysql:8.0' || '' }}
         env:
           MYSQL_ROOT_PASSWORD: ci-only-root
           MYSQL_DATABASE: hrs_ci

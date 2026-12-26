@@ -45,8 +45,8 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | DELETE | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial and confirmed protection only); Regression/RoomHistoryDefectsTest.php (pending CI retention invariant) |
 | GET | `/api/admin/payments` | Feature/Admin/PaymentIsolationTest.php |
 | GET | `/api/admin/payments/{id}` | Feature/Admin/PaymentIsolationTest.php |
-| GET | `/api/admin/logs` | Feature/Admin/AuditLogIsolationTest.php |
-| GET | `/api/admin/logs/{id}` | Feature/Admin/AuditLogIsolationTest.php |
+| GET | `/api/admin/logs` | Feature/Admin/AuditLogIsolationTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
+| GET | `/api/admin/logs/{id}` | Feature/Admin/AuditLogIsolationTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
 | GET | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
 | POST | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
 | GET | `/api/admin/backups/{id}/download` | Feature/Admin/HotelBackupTest.php |
@@ -104,8 +104,8 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
 | PUT | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php |
 | DELETE | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Regression/KnownDataIntegrityDefectsTest.php (delete) |
-| GET | `/api/super_admin/logs` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
-| GET | `/api/super_admin/logs/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
+| GET | `/api/super_admin/logs` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
+| GET | `/api/super_admin/logs/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
 | POST | `/api/super_admin/backups/full` | Feature/SuperAdmin/BackupAuthorizationTest.php (HTTP denial only); Support/create-application-archive.php (service-level positive, not HTTP) |
 | POST | `/api/super_admin/backups/hotel/{hotelId}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
 | GET | `/api/super_admin/backups` | Feature/SuperAdmin/BackupAuthorizationTest.php (HTTP denial only) |
