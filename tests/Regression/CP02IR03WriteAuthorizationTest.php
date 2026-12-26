@@ -14,9 +14,9 @@ use Symfony\Component\HttpFoundation\Response;
  * Deterministically change persisted authority after the genuine role check.
  * No separate database process, timing assumptions or physical lock claim.
  */
-function cp02Ir03AfterRoleCheck($test, Closure $change): void
+function cp02Ir03AfterRoleCheck(Closure $change): void
 {
-    $test->app->instance(RoleMiddleware::class, new class($test->app->make(EnsureVerifiedAccount::class), $change) extends RoleMiddleware
+    app()->instance(RoleMiddleware::class, new class(app()->make(EnsureVerifiedAccount::class), $change) extends RoleMiddleware
     {
         public function __construct(EnsureVerifiedAccount $account, private readonly Closure $change)
         {
@@ -47,7 +47,7 @@ it('S4 rejects stale hotel administrator authority after role admission', functi
     $before = $this->manager->fresh()->getRawOriginal();
     $this->actingAs($this->admin, 'sanctum');
     $entered = false;
-    cp02Ir03AfterRoleCheck($this, function (Request $request) use ($change, &$entered) {
+    cp02Ir03AfterRoleCheck(function (Request $request) use ($change, &$entered) {
         $entered = true;
         $attributes = match ($change) {
             'inactive' => ['active' => false],
@@ -69,7 +69,7 @@ it('S4 rejects staff creation and deletion after the administrator is reassigned
     $before = $this->manager->fresh()->getRawOriginal();
     $count = User::count();
     $this->actingAs($this->admin, 'sanctum');
-    cp02Ir03AfterRoleCheck($this, function () {
+    cp02Ir03AfterRoleCheck(function () {
         $this->admin->fresh()->update(['hotel_id' => $this->otherHotel->id]);
     });
     $response = $action === 'create'
@@ -85,7 +85,7 @@ it('S4 rejects superadmin mutations after role admission but before persisted de
     $before = $this->manager->fresh()->getRawOriginal();
     $auditCount = DB::table('audit_logs')->count();
     $this->actingAs($this->superadmin, 'sanctum');
-    cp02Ir03AfterRoleCheck($this, function () {
+    cp02Ir03AfterRoleCheck(function () {
         $this->superadmin->fresh()->update(['active' => false]);
     });
     $url = '/api/super_admin/users/'.$this->manager->id;
@@ -106,7 +106,7 @@ it('S4 rejects an already-admitted bearer request after that exact token is revo
     $token = $this->admin->createToken('s4-actor');
     $before = $this->manager->fresh()->getRawOriginal();
     $entered = false;
-    cp02Ir03AfterRoleCheck($this, function () use ($token, &$entered) {
+    cp02Ir03AfterRoleCheck(function () use ($token, &$entered) {
         $entered = true;
         $token->accessToken->delete();
     });
@@ -134,7 +134,7 @@ it('S4 permits a valid same-hotel administrator and staff supervisor', function 
         'role' => UserRole::RECEPTIONIST, 'hotel_id' => $this->hotel->id, 'supervisor_id' => $this->manager->id,
     ]);
     $this->actingAs($this->admin, 'sanctum');
-    cp02Ir03AfterRoleCheck($this, fn () => null);
+    cp02Ir03AfterRoleCheck(fn () => null);
     $this->putJson('/api/admin/users/'.$staff->id, ['name' => 'Authorized change'])->assertOk();
     expect($staff->fresh()->name)->toBe('Authorized change')
         ->and($staff->fresh()->supervisor_id)->toBe($this->manager->id);
