@@ -1,6 +1,6 @@
 # API route-to-test inventory
 
-Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 112 have a candidate mapping from the existing test audit and reviewed tests; 0 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Runtime method/URI list verified exactly in run 51613062622. Individual mapping adequacy remains for independent review. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
+Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit route declarations enumerated (112 historical + one IR02 recovery route); 113 have a candidate mapping from the existing test audit and reviewed tests; 0 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Runtime method/URI list verified exactly in run 51613062622. Individual mapping adequacy remains for independent review. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
 
 | Method | Route | Candidate test file(s) / gap |
 |---|---|---|
@@ -10,6 +10,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/auth/google/callback` | Feature/Auth/GoogleAuthenticationTest.php (promoted OAuth regressions and same-browser replay) |
 | GET | `/api/system/settings` | Feature/SuperAdmin/SettingsOperationsTest.php |
 | GET | `/api/email/verify/{id}/{hash}` | Feature/Auth/AccountRecoveryTest.php; Feature/Auth/CredentialLifecycleTest.php |
+| POST | `/api/email/verification-notification` | Regression/CP02IR02SecurityDefectsTest.php; Feature/Auth/VerificationResendTest.php (IR02 candidate; execution pending) |
 | POST | `/api/password/forgot` | Feature/Auth/AccountRecoveryTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php |
 | POST | `/api/password/reset` | Feature/Auth/AccountRecoveryTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Concurrency/CredentialRaceTest.php |
 | GET | `/api/customer/hotels` | Feature/Customer/PublicHotelTest.php |

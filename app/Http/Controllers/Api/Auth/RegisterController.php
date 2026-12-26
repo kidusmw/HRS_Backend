@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Auth;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\VerificationDelivery;
 use Illuminate\Http\Request;
 
 class RegisterController extends Controller
@@ -37,8 +38,8 @@ class RegisterController extends Controller
             'role' => UserRole::CLIENT,
         ]);
 
-        // Always send verification email (works in all environments)
-        $user->sendEmailVerificationNotification();
+        // Delivery failure must not undo the committed unverified account.
+        VerificationDelivery::requireSent($user);
 
         return response()->json([
             'message' => 'User registered successfully',

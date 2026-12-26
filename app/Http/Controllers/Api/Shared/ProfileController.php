@@ -7,6 +7,7 @@ use App\Http\Requests\Profile\UpdatePasswordRequest;
 use App\Http\Requests\Profile\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\VerificationDelivery;
 use App\Support\Media;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -82,7 +83,7 @@ class ProfileController extends Controller
         });
 
         if ($response->resource->wasChanged('email')) {
-            $response->resource->sendEmailVerificationNotification();
+            VerificationDelivery::requireSent($response->resource);
         }
 
         return $response;

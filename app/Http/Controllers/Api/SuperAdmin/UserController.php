@@ -8,6 +8,7 @@ use App\Http\Requests\SuperAdmin\StoreUserRequest;
 use App\Http\Requests\SuperAdmin\UpdateUserRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\VerificationDelivery;
 use App\Services\AuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -117,22 +118,24 @@ class UserController extends Controller
 
         $validated['email_verified_at'] = now();
 
-        $user = User::create($validated);
+        return DB::transaction(function () use ($validated) {
+            $user = User::create($validated);
 
-        // If user is an admin and assigned to a hotel, sync with hotel's primary_admin_id
-        if ($user->role === \App\Enums\UserRole::ADMIN && $user->hotel_id) {
-            $hotel = \App\Models\Hotel::find($user->hotel_id);
-            if ($hotel && ! $hotel->primary_admin_id) {
-                // If hotel has no primary admin, make this user the primary admin
-                $hotel->primary_admin_id = $user->id;
-                $hotel->save();
+            // If user is an admin and assigned to a hotel, sync with hotel's primary_admin_id
+            if ($user->role === \App\Enums\UserRole::ADMIN && $user->hotel_id) {
+                $hotel = \App\Models\Hotel::query()->lockForUpdate()->findOrFail($user->hotel_id);
+                if ($hotel && ! $hotel->primary_admin_id) {
+                    // If hotel has no primary admin, make this user the primary admin
+                    $hotel->primary_admin_id = $user->id;
+                    $hotel->save();
+                }
             }
-        }
 
-        AuditLogger::logUserCreated($user, auth()->user());
-        $user->load('hotel');
+            AuditLogger::logUserCreated($user, auth()->user());
+            $user->load('hotel');
 
-        return new UserResource($user);
+            return new UserResource($user);
+        });
     }
 
     /**
@@ -284,7 +287,7 @@ class UserController extends Controller
         });
 
         if ($response->resource->wasChanged('email')) {
-            $response->resource->sendEmailVerificationNotification();
+            VerificationDelivery::requireSent($response->resource);
         }
 
         return $response;

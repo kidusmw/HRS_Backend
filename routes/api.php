@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\Auth\LoginController;
 use App\Http\Controllers\Api\Auth\LogoutController;
 use App\Http\Controllers\Api\Auth\PasswordResetController;
 use App\Http\Controllers\Api\Auth\RegisterController;
+use App\Http\Controllers\Api\Auth\ResendVerificationController;
 use App\Http\Controllers\Api\Auth\VerifyEmailController;
 use App\Http\Controllers\Api\ChapaWebhookController;
 use App\Http\Controllers\Api\Customer\AvailabilityCalendarController as CustomerAvailabilityCalendarController;
@@ -65,6 +66,8 @@ Route::get('/system/settings', SystemSettingsController::class);
 // Email verification route - must be named 'verification.verify' for VerifyEmail notification
 Route::get('/email/verify/{id}/{hash}', VerifyEmailController::class)
     ->name('verification.verify');
+Route::post('/email/verification-notification', ResendVerificationController::class)
+    ->middleware('throttle:verification-resend');
 
 // Password reset (API-only)
 Route::post('/password/forgot', [PasswordResetController::class, 'sendResetLinkEmail']);

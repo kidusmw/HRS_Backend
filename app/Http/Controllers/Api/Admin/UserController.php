@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\VerificationDelivery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -240,7 +241,7 @@ class UserController extends Controller
         });
 
         if ($response instanceof UserResource && $response->resource->wasChanged('email')) {
-            $response->resource->sendEmailVerificationNotification();
+            VerificationDelivery::requireSent($response->resource);
         }
 
         return $response;
