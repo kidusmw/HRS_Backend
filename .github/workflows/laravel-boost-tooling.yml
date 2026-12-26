@@ -64,11 +64,14 @@ jobs:
           composer install --no-interaction --prefer-dist --no-progress
           composer check-platform-reqs
           composer show laravel/boost
-          php artisan boost:mcp --help
-          php artisan boost:install --help
       - name: Exercise local Boost MCP handshake
         if: matrix.mode == 'dev'
-        run: python3 tests/Support/boost-mcp-smoke.py
+        env:
+          APP_ENV: local
+        run: |
+          php artisan boost:mcp --help
+          php artisan boost:install --help
+          python3 tests/Support/boost-mcp-smoke.py
       - name: Build existing frontend assets and run baseline
         if: matrix.mode == 'dev'
         run: |
@@ -144,6 +147,6 @@ jobs:
           tools: composer:v2
       - name: Assess targeted fixes with existing root constraints
         run: |
-          composer update laravel/socialite firebase/php-jwt phpseclib/phpseclib laravel/pint phpunit/phpunit psy/psysh --with-dependencies --minimal-changes --no-install --no-scripts --no-plugins --no-interaction --no-progress
+          composer update laravel/socialite firebase/php-jwt phpseclib/phpseclib laravel/pint phpunit/phpunit pestphp/pest psy/psysh nesbot/carbon --with-dependencies --minimal-changes --no-install --no-scripts --no-plugins --no-interaction --no-progress
           composer audit --locked --format=summary
 
