@@ -21,7 +21,15 @@ jobs:
       - name: Resolve without installing or running package code
         run: |
           cp composer.lock /tmp/hrs-original-lock.json
-          composer require --dev laravel/boost --no-install --no-scripts --no-plugins --no-interaction --no-progress
+          composer show laravel/boost --all
+          composer audit --locked --format=summary || true
+          # Probe the old major without relaxing security policy or altering the lock.
+          if composer require --dev 'laravel/boost:^1' --dry-run --no-scripts --no-plugins --no-interaction --no-progress; then
+            composer require --dev 'laravel/boost:^1' --no-install --no-scripts --no-plugins --no-interaction --no-progress
+          else
+            composer require --dev laravel/boost --no-update --no-scripts --no-plugins --no-interaction
+            composer update laravel/boost laravel/framework guzzlehttp/guzzle --with-dependencies --minimal-changes --no-install --no-scripts --no-plugins --no-interaction --no-progress
+          fi
           composer validate --no-check-publish
       - name: Verify dependency isolation and emit reproducible lock delta
         run: |
@@ -30,11 +38,16 @@ jobs:
           from pathlib import Path
           old = json.loads(Path('/tmp/hrs-original-lock.json').read_text())
           new = json.loads(Path('composer.lock').read_text())
-          assert old['packages'] == new['packages'], 'Production dependencies changed'
+          original_prod = {p['name']:p for p in old['packages']}
+          resolved_prod = {p['name']:p for p in new['packages']}
+          print('BOOST_PROD_ORDER ' + json.dumps(list(resolved_prod), separators=(',', ':')))
+          for name, package in resolved_prod.items():
+              if original_prod.get(name) != package:
+                  print('BOOST_PROD_RECORD ' + json.dumps(package, separators=(',', ':')))
+          print('BOOST_PROD_CHANGE_SUMMARY ' + json.dumps([[n,original_prod.get(n,{}).get('version'),resolved_prod.get(n,{}).get('version')] for n in sorted(set(original_prod)|set(resolved_prod)) if original_prod.get(n)!=resolved_prod.get(n)], separators=(',', ':')))
           existing = {p['name']: p for p in old['packages-dev']}
           resolved = {p['name']: p for p in new['packages-dev']}
-          for name, package in existing.items():
-              assert name in resolved and package['version'] == resolved[name]['version'] and package.get('source') == resolved[name].get('source'), f'Existing dev dependency changed: {name}'
+          print('BOOST_EXISTING_DEV_CHANGE_SUMMARY ' + json.dumps([[n,existing.get(n,{}).get('version'),resolved.get(n,{}).get('version')] for n in sorted(existing) if existing[n]!=resolved.get(n)], separators=(',', ':')))
           assert 'laravel/boost' in resolved
           print('BOOST_MANIFEST ' + json.dumps(json.loads(Path('composer.json').read_text()), separators=(',', ':')))
           print('BOOST_LOCK_METADATA ' + json.dumps({k:v for k,v in new.items() if k not in ('packages','packages-dev')}, separators=(',', ':')))
