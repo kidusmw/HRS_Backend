@@ -147,6 +147,23 @@ jobs:
           tools: composer:v2
       - name: Assess targeted fixes with existing root constraints
         run: |
-          composer update laravel/socialite firebase/php-jwt phpseclib/phpseclib laravel/pint phpunit/phpunit pestphp/pest psy/psysh nesbot/carbon --with-dependencies --minimal-changes --no-install --no-scripts --no-plugins --no-interaction --no-progress
+          cp composer.lock /tmp/hrs-boost-lock.json
+          composer update laravel/socialite firebase/php-jwt phpseclib/phpseclib laravel/pint phpunit/phpunit pestphp/pest nunomaduro/collision psy/psysh nesbot/carbon --with-dependencies --minimal-changes --no-install --no-scripts --no-plugins --no-interaction --no-progress
+          composer validate --strict --no-check-publish
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          old = json.loads(Path('/tmp/hrs-boost-lock.json').read_text())
+          new = json.loads(Path('composer.lock').read_text())
+          print('BOOST_LOCK_METADATA '+json.dumps({k:v for k,v in new.items() if k not in ('packages','packages-dev')}, separators=(',', ':')))
+          for section,tag in [('packages','PROD'),('packages-dev','DEV')]:
+              before = {p['name']:p for p in old[section]}
+              after = {p['name']:p for p in new[section]}
+              print('BOOST_'+tag+'_ORDER '+json.dumps(list(after), separators=(',', ':')))
+              print('BOOST_'+tag+'_VERSION_DELTA '+json.dumps([[n,before.get(n,{}).get('version'),after.get(n,{}).get('version')] for n in sorted(set(before)|set(after)) if before.get(n,{}).get('version')!=after.get(n,{}).get('version')], separators=(',', ':')))
+              for name,package in after.items():
+                  if before.get(name)!=package:
+                      print('BOOST_'+tag+'_RECORD '+json.dumps(package,separators=(',', ':')))
+          PY
           composer audit --locked --format=summary
 
