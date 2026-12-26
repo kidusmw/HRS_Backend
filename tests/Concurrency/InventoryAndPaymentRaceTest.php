@@ -475,3 +475,42 @@ it('T21 serializes two distinct payment verifications for the same reservation a
         ->and($reservation->fresh()->capturedMinorUnits())->toBe(10000)
         ->and($reservation->fresh()->payment_status)->toBe(PaymentStatus::PAID);
 });
+
+
+it('B09 T05 conserves two distinct online captures when they compete for one room', function () {
+    [$a, $paymentA] = hrsRaceOnline($this, 'online-competition-a', 'verify');
+    [$b, $paymentB] = hrsRaceOnline($this, 'online-competition-b', 'verify');
+    $a['kind'] = 'webhook-http';
+    $b['kind'] = 'webhook-http';
+    $results = hrsRunRace($this, $a, $b);
+
+    foreach ($results as $result) {
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+        expect($result['transaction_level'])->toBe(0)
+            ->and($result['race_point']['reached'])->toBeTrue()
+            ->and($result['race_point']['peer_reached_in_window'])->toBeTrue();
+    }
+
+    expect(hrsRaceProviderCalls($this, 'verify'))->toBe(2)
+        ->and(Payment::count())->toBe(2)
+        ->and(Payment::where('status', 'paid')->count())->toBe(2)
+        ->and(Reservation::count())->toBe(1);
+
+    $statuses = array_column($results, 'status');
+    sort($statuses);
+    expect($statuses)->toBe([200, 503]);
+
+    $winner = Payment::whereNotNull('reservation_id')->sole();
+    $loser = Payment::whereNull('reservation_id')->sole();
+    expect($winner->reservation->room_id)->toBe($this->room->id)
+        ->and($winner->reservation->payment_status)->toBe(PaymentStatus::PAID)
+        ->and($winner->reservationIntent->status)->toBe('confirmed')
+        ->and($winner->meta['fulfillment_state'])->toBe('fulfilled')
+        ->and($loser->reservationIntent->status)->toBe('pending')
+        ->and($loser->meta['fulfillment_state'])->toBe('pending')
+        ->and($loser->paid_at)->not->toBeNull()
+        ->and($winner->paid_at)->not->toBeNull()
+        ->and($winner->amount)->toBe('200.00')
+        ->and($loser->amount)->toBe('200.00');
+    expect([$winner->id, $loser->id])->toContain($paymentA->id, $paymentB->id);
+});

@@ -1,0 +1,26 @@
+# CP04 — Booking and inventory integrity
+
+## Isolation and prerequisites
+
+Provisional parent: 5b033dfad4b07f3688cbe865374e811b8241d233, frozen CP03 PR #54 (draft, integration HOLD), final push run https://github.com/kidusmw/HRS_Backend/actions/runs/51818267484. 404 baseline passed / 2382 assertions on each engine; 14 regression failed / 1 passed / 40 assertions each; physical MySQL concurrency 11 passed / 2 failed / 337 assertions; security concurrency 2 passed / 41 assertions; mutation, restore, archive, coverage jobs pass; PCOV 4609/5623 statements, 199/373 methods; Pint 31 inherited flagged files of 115. No review approval, upstream reconciliation or manual Xdebug evidence implied. Preserve CP03 holds; CP04 branch does not alter PR #54. Reconcile independently approved CP01/02/03 revisions before integration; re-run all tests. No main merge or live traffic.
+
+Scope: frozen V1, B02/B03/B08/B09/B10/S10/T15 from FIX-BACKLOG. No Rust, dependency upgrade, full inventory redesign, new booking product, reporting changes or destructive history changes. Existing known red gates remain visible.
+
+## Initial source and evidence
+
+- B09: receptionist store checks room ownership/status and overlap without a common write transaction. Guest account, reservation, payment and audit writes follow independently. Existing two walk-in rollback cases reproduce orphan records; two physical races reproduce overlapping walk-in/walk-in and webhook/walk-in sales. Keep isolated guest account behavior from CP02.
+- B03: webhook assignRoom chooses first status-available candidate before checking overlap, returns null on overlap even if another candidate is eligible. Existing regression has one fail and one pass on insertion ordering.
+- B02/S10: availability, intent creation, webhook and walk-in use inclusive date rules; public availability repeats SQL overlap in PHP and accepts equal start/end. Nights pricing implies a possible half-open stay policy, but operational check-in/checkout policy needs explicit confirmation before changing this contract. Review existing tests and all status/override entry points.
+- B08: availability advertises minimum eligible price while intent quotes first eligible and webhook picks independently; deterministic quote/assignment rules require confirmation. Captured amount/quote must not be rewritten to match allocation.
+- B10: validated guests are accepted in request/DTO but ReservationIntent has no guests field and fulfillment uses guests=1. Room capacity exists. Establish smallest durable storage change and historical default policy before migration; do not silently invent guest count for existing paid intents.
+- T15: override failure test demonstrates cancellation persists when required override record write fails. Audit actual transition/status paths and room ownership; make related writes atomic.
+
+## Execution order
+
+1. B09/B03: preserve existing red tests, add physical distinct-online-competitor test (two intents, two payments, one room), require exactly one booking, both captures preserved, unfulfilled capture marked pending under current CP03 contract; one HTTP 200 and one 503. Existing provider-response rendezvous ensures overlap in request processing but is not proof of simultaneous room lock acquisition. Observe actual CI before calling RED or GREEN.
+2. Shared room-row serialization in allocation and walk-in. Audit transaction isolation/current reads: avoid a pre-lock repeatable-read snapshot determining eligibility. Select deterministic candidate order, inspect each candidate under lock, retain lock through booking commit. Avoid locking arbitrary peer payment rows in reverse order. Preserve payment capture separately from fulfillment and CP03 refund/expiry protection. On walk-in failure roll back guest, reservation, payment and required audit writes. Test alternate room and loser paths. No schema changes in first batch.
+3. Date/quote/capacity policy: bounded evidence and explicit owner decisions before changing user-facing semantics. Candidate half-open [check-in, check-out) with positive nights, overlap existing.start < requested.end and existing.end > requested.start; assess physical occupancy/status separately. Candidate deterministic minimum eligible room quote, stable tie-break by ID, preserve quoted amount and no automatic charge adjustment; determine if assignment must match price or approved substitution. Candidate guest count <= capacity; propose minimal migration only after confirming actual schema and historical policy.
+4. T15 atomic state transitions; inspect all writers for room/reservation lock ordering and tenant constraints. Ensure cancelled/checked-out vs active states do not enable reactivation into sold inventory. Room detail/update positive controls remain required. Preserve existing audit and authorization.
+5. Promote fixed regressions after both DB runs, verify full suites and independent MySQL races including two online competitors, preserve CP03 financial history and test oracles. Freeze exact SHA for independent review; no merge.
+
+This initial commit changes only documentation, adds CI branch triggers without changing gates, and extends the existing physical MySQL test suite. New test result unverified. The test uses existing synthetic provider stubs; no real payments.
