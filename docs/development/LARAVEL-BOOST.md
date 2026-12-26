@@ -1,0 +1,39 @@
+# Laravel Boost — development tooling
+
+This branch proposes Laravel Boost v2.11.2 as a require-dev dependency for Laravel 12. See https://laravel.com/docs/12.x/boost.
+
+## Local setup
+
+Run `composer install` in a local development checkout, then `php artisan boost:install` and select the coding agents you actually use. For Codex, the project-local command is `codex mcp add laravel-boost -- php artisan boost:mcp` if the installer did not register it. Restart the agent and confirm its MCP tools are available. Generated agent configuration is local by default; do not include secrets. Use only a disposable local database and local development credentials. Do not expose Boost, Tinker or arbitrary database access in production. Production installs use `composer install --no-dev`. A GitHub connector alone cannot execute the application's local MCP server.
+
+## Resolution and scope
+
+Initial locked-only resolution failed (run 51937863316). The installed Laravel 12.33.0 and Guzzle 7.10.0 do not satisfy available non-blocked Boost releases. Boost 1.x was rejected by Composer advisory policy. No advisory exceptions or platform bypasses were added. Targeted resolution (run 51937979869) requested laravel/boost, laravel/framework and guzzlehttp/guzzle with their dependencies, --minimal-changes; it resolved Boost v2.11.2 and changed 23 existing package versions, adding six packages. This is **not** a pure dev-only lock change even though Boost itself is require-dev. Runtime Laravel remains on major 12. Production changes below must be reviewed before main integration; existing stabilization candidates must be reconciled and retested against any approved lockfile. No application code or existing stabilization workflow changed.
+
+| Production package | Previous | Resolved |
+|---|---|---|
+| graham-campbell/result-type | v1.1.3 | v1.2.0 |
+| guzzlehttp/guzzle | 7.10.0 | 7.19.1 |
+| guzzlehttp/promises | 2.3.0 | 2.6.3 |
+| guzzlehttp/psr7 | 2.8.0 | 2.13.8 |
+| laravel/framework | v12.33.0 | v12.78.0 |
+| laravel/prompts | v0.3.7 | v0.3.29 |
+| laravel/serializable-closure | v2.0.5 | v2.2.0 |
+| league/commonmark | 2.7.1 | 2.11.5 |
+| league/flysystem | 3.30.0 | 3.36.0 |
+| nesbot/carbon | 3.10.3 | 3.16.1 |
+| phpoption/phpoption | 1.9.4 | 1.10.0 |
+| symfony/error-handler | v7.3.4 | v7.4.27 |
+| symfony/http-foundation | v7.3.4 | v7.4.27 |
+| symfony/http-kernel | v7.3.4 | v7.4.27 |
+| symfony/mailer | v7.3.4 | v7.4.27 |
+| symfony/mime | v7.3.4 | v7.4.27 |
+| symfony/polyfill-intl-idn | v1.33.0 | v1.43.0 |
+| symfony/polyfill-php84 | v1.33.0 | v1.43.0 |
+| symfony/polyfill-php85 | v1.33.0 | v1.44.0 |
+| symfony/polyfill-time | new | v1.42.0 |
+| symfony/process | v7.3.4 | v7.4.27 |
+| symfony/routing | v7.3.4 | v7.4.27 |
+| vlucas/phpdotenv | v5.6.2 | v5.8.1 |
+
+Baseline audit during resolution reported 160 advisories in 22 packages; that finding is separate from the package install and must not be suppressed. Qualification includes exact lock validation, PHP 8.2/8.3 dev baseline and no-dev installs, command presence/absence, and a visible locked audit. Do not merge a failed or unreviewed runtime dependency change solely to obtain tooling.

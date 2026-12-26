@@ -1,13 +1,89 @@
-name: Resolve Laravel Boost development dependency
+name: Laravel Boost dependency qualification
 on:
   push:
     branches: [tooling/laravel-boost]
+  pull_request:
+    branches: [main]
+    paths:
+      - composer.json
+      - composer.lock
+      - .github/workflows/laravel-boost-tooling.yml
 permissions:
   contents: read
 jobs:
-  resolve:
+  qualification:
+    name: PHP ${{ matrix.php }} / ${{ matrix.mode }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3']
+        mode: [dev, production]
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      APP_URL: http://localhost
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      MYSQL_ATTR_SSL_CA: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      MAIL_FROM_ADDRESS: ci@example.test
+      FILESYSTEM_DISK: local
+      MEDIA_DISK: public
+      CHAPA_SECRET_KEY: fake-ci-key
+      CHAPA_WEBHOOK_SECRET: fake-ci-secret
+      CHAPA_BASE_URL: https://gateway.example.test/v1
+      GOOGLE_CLIENT_ID: fake-ci-client
+      GOOGLE_CLIENT_SECRET: fake-ci-secret
+      GOOGLE_REDIRECT_URI: http://localhost/api/auth/google/callback
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
+          coverage: none
+          tools: composer:v2
+      - name: Prepare isolated application
+        run: |
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache
+          printf 'APP_ENV=testing\n' > .env
+          printf 'APP_ENV=testing\n' > .env.testing
+      - name: Validate committed manifest and lock
+        run: composer validate --strict --no-check-publish
+      - name: Install locked development dependencies
+        if: matrix.mode == 'dev'
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+          composer show laravel/boost
+          php artisan list --raw | grep '^boost:mcp '
+          php artisan boost:install --help
+      - name: Build existing frontend assets and run baseline
+        if: matrix.mode == 'dev'
+        run: |
+          npm ci
+          npm run build
+          vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+      - name: Prove production install excludes Boost
+        if: matrix.mode == 'production'
+        run: |
+          composer install --no-dev --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs --no-dev
+          test ! -d vendor/laravel/boost
+          test ! -d vendor/laravel/mcp
+          php artisan list --raw > /tmp/hrs-production-artisan.txt
+          if grep -q '^boost:' /tmp/hrs-production-artisan.txt; then exit 1; fi
+  audit:
+    name: Locked dependency security audit
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -15,45 +91,6 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
           coverage: none
           tools: composer:v2
-      - name: Resolve without installing or running package code
-        run: |
-          cp composer.lock /tmp/hrs-original-lock.json
-          composer show laravel/boost --all
-          composer audit --locked --format=summary || true
-          # Probe the old major without relaxing security policy or altering the lock.
-          if composer require --dev 'laravel/boost:^1' --dry-run --no-scripts --no-plugins --no-interaction --no-progress; then
-            composer require --dev 'laravel/boost:^1' --no-install --no-scripts --no-plugins --no-interaction --no-progress
-          else
-            composer require --dev laravel/boost --no-update --no-scripts --no-plugins --no-interaction
-            composer update laravel/boost laravel/framework guzzlehttp/guzzle --with-dependencies --minimal-changes --no-install --no-scripts --no-plugins --no-interaction --no-progress
-          fi
-          composer validate --no-check-publish
-      - name: Verify dependency isolation and emit reproducible lock delta
-        run: |
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          old = json.loads(Path('/tmp/hrs-original-lock.json').read_text())
-          new = json.loads(Path('composer.lock').read_text())
-          original_prod = {p['name']:p for p in old['packages']}
-          resolved_prod = {p['name']:p for p in new['packages']}
-          print('BOOST_PROD_ORDER ' + json.dumps(list(resolved_prod), separators=(',', ':')))
-          for name, package in resolved_prod.items():
-              if original_prod.get(name) != package:
-                  print('BOOST_PROD_RECORD ' + json.dumps(package, separators=(',', ':')))
-          print('BOOST_PROD_CHANGE_SUMMARY ' + json.dumps([[n,original_prod.get(n,{}).get('version'),resolved_prod.get(n,{}).get('version')] for n in sorted(set(original_prod)|set(resolved_prod)) if original_prod.get(n)!=resolved_prod.get(n)], separators=(',', ':')))
-          existing = {p['name']: p for p in old['packages-dev']}
-          resolved = {p['name']: p for p in new['packages-dev']}
-          print('BOOST_EXISTING_DEV_CHANGE_SUMMARY ' + json.dumps([[n,existing.get(n,{}).get('version'),resolved.get(n,{}).get('version')] for n in sorted(existing) if existing[n]!=resolved.get(n)], separators=(',', ':')))
-          assert 'laravel/boost' in resolved
-          print('BOOST_MANIFEST ' + json.dumps(json.loads(Path('composer.json').read_text()), separators=(',', ':')))
-          print('BOOST_LOCK_METADATA ' + json.dumps({k:v for k,v in new.items() if k not in ('packages','packages-dev')}, separators=(',', ':')))
-          print('BOOST_DEV_ORDER ' + json.dumps(list(resolved), separators=(',', ':')))
-          for name, package in resolved.items():
-              if existing.get(name) != package:
-                  print('BOOST_DEV_RECORD ' + json.dumps(package, separators=(',', ':')))
-          print('BOOST_RESOLUTION_COMPLETE ' + resolved['laravel/boost']['version'])
-          PY
+      - run: composer audit --locked --format=table
