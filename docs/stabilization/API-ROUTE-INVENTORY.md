@@ -33,9 +33,9 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | POST | `/api/customer/reviews` | Feature/Customer/HotelReviewTest.php |
 | POST | `/api/staff` | Feature/Auth/RoleAccessTest.php |
 | GET | `/api/admin/dashboard/metrics` | Feature/Reports/RoleDashboardTest.php |
-| GET | `/api/admin/users` | Feature/Admin/StaffManagementTest.php |
+| GET | `/api/admin/users` | Feature/Admin/StaffManagementTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | POST | `/api/admin/users` | Feature/Admin/StaffManagementTest.php |
-| GET | `/api/admin/users/{id}` | Feature/Admin/StaffManagementTest.php (HTTP positive); Feature/Auth/RoleAccessTest.php (foreign denial) |
+| GET | `/api/admin/users/{id}` | Feature/Admin/StaffManagementTest.php (HTTP positive); Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Manager/CP02IR03TenantIsolationTest.php |
 | PUT | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive, revocation and rollback) |
 | DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive and recovery reassignment) |
 | GET | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
@@ -64,19 +64,19 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | POST | `/api/admin/hotel-logo` | Feature/Admin/MediaManagementTest.php |
 | GET | `/api/admin/notifications` | Feature/Admin/NotificationIsolationTest.php |
 | PATCH | `/api/admin/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php |
-| GET | `/api/manager/dashboard` | Feature/Reports/RoleDashboardTest.php |
-| GET | `/api/manager/employees` | Feature/Manager/HotelOperationsTest.php |
-| GET | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php |
-| POST | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php |
-| GET | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php |
-| POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Regression/ManagerAndSettingsDefectsTest.php |
-| GET | `/api/manager/alerts` | Feature/Manager/AlertActivityTest.php |
-| GET | `/api/manager/bookings` | Feature/Manager/HotelOperationsTest.php |
-| GET | `/api/manager/reports` | Feature/Reports/HotelReportTest.php |
-| GET | `/api/manager/occupancy` | Feature/Manager/HotelOperationsTest.php |
-| GET | `/api/manager/notifications` | Feature/Admin/NotificationIsolationTest.php |
-| PATCH | `/api/manager/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php |
-| GET | `/api/manager/activities` | Feature/Manager/AlertActivityTest.php |
+| GET | `/api/manager/dashboard` | Feature/Reports/RoleDashboardTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/employees` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| POST | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Regression/ManagerAndSettingsDefectsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/alerts` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/bookings` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/reports` | Feature/Reports/HotelReportTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/occupancy` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/notifications` | Feature/Admin/NotificationIsolationTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| PATCH | `/api/manager/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/activities` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/receptionist/dashboard` | Feature/Reports/RoleDashboardTest.php |
 | GET | `/api/receptionist/rooms` | Feature/Receptionist/RoomOperationsTest.php |
 | GET | `/api/receptionist/rooms/available` | Feature/Receptionist/RoomOperationsTest.php |
