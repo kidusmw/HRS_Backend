@@ -64,8 +64,11 @@ jobs:
           composer install --no-interaction --prefer-dist --no-progress
           composer check-platform-reqs
           composer show laravel/boost
-          php artisan list --raw | grep '^boost:mcp '
+          php artisan boost:mcp --help
           php artisan boost:install --help
+      - name: Exercise local Boost MCP handshake
+        if: matrix.mode == 'dev'
+        run: python3 tests/Support/boost-mcp-smoke.py
       - name: Build existing frontend assets and run baseline
         if: matrix.mode == 'dev'
         run: |
@@ -93,4 +96,54 @@ jobs:
           php-version: '8.3'
           coverage: none
           tools: composer:v2
-      - run: composer audit --locked --format=table
+      - name: Compare inherited and candidate advisories
+        run: |
+          mkdir -p /tmp/hrs-main-audit
+          git fetch --no-tags --depth=1 origin 05a9927aaf93559cabe3ddb039ae349295ff74cb
+          git show FETCH_HEAD:composer.json > /tmp/hrs-main-audit/composer.json
+          git show FETCH_HEAD:composer.lock > /tmp/hrs-main-audit/composer.lock
+          set +e
+          composer --working-dir=/tmp/hrs-main-audit audit --locked --format=json > /tmp/hrs-main-audit/before.json
+          before_status=$?
+          composer audit --locked --format=json > /tmp/hrs-main-audit/after.json
+          after_status=$?
+          set -e
+          python3 - "$before_status" "$after_status" <<'PY'
+          import json, sys
+          from pathlib import Path
+          def advisory_ids(name):
+              data = json.loads(Path('/tmp/hrs-main-audit/'+name+'.json').read_text())
+              advisories = data.get('advisories', {})
+              if not isinstance(advisories, dict):
+                  assert not advisories
+                  return set()
+              return {(package, item['advisoryId']) for package, items in advisories.items() for item in items}
+          old, new = advisory_ids('before'), advisory_ids('after')
+          print('Audit exit statuses:', sys.argv[1:])
+          print('Original:', len(old), 'Candidate:', len(new))
+          print('New advisories:', sorted(new-old))
+          print('Removed advisories:', sorted(old-new))
+          print('Remaining advisories:', sorted(new & old))
+          assert not new-old, 'New advisories introduced'
+          PY
+      - name: Retain strict security audit
+        run: composer audit --locked --format=table
+  audit-resolution-probe:
+    name: Probe remaining advisory updates (no commit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
+          coverage: none
+          tools: composer:v2
+      - name: Assess targeted fixes with existing root constraints
+        run: |
+          composer update laravel/socialite firebase/php-jwt phpseclib/phpseclib laravel/pint phpunit/phpunit psy/psysh --with-dependencies --minimal-changes --no-install --no-scripts --no-plugins --no-interaction --no-progress
+          composer audit --locked --format=summary
+

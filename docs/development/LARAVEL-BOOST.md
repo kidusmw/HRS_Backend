@@ -37,3 +37,9 @@ Initial locked-only resolution failed (run 51937863316). The installed Laravel 1
 | vlucas/phpdotenv | v5.6.2 | v5.8.1 |
 
 Baseline audit during resolution reported 160 advisories in 22 packages; that finding is separate from the package install and must not be suppressed. Qualification includes exact lock validation, PHP 8.2/8.3 dev baseline and no-dev installs, command presence/absence, and a visible locked audit. Do not merge a failed or unreviewed runtime dependency change solely to obtain tooling.
+
+## Qualification follow-up
+
+First exact-lock runs 51938194235 and 51938217215: both PHP 8.2 and 8.3 production installations passed (Boost/MCP absent); development Composer install, discovery and platform checks succeeded but a grep on the public Artisan command list returned 1 before Pest. The smoke test now checks the actual command via help and a local read-only stdio initialize/tools-list exchange, not listing visibility. No dependency change in this follow-up.
+
+Locked audit reports 26 advisories in firebase/php-jwt, laravel/pint, phpseclib/phpseclib, phpunit/phpunit and psy/psysh. The versions of these five are unchanged from main. A new comparison verifies actual advisory IDs against the pinned main SHA and keeps the strict audit job failing if any remain; a separate uncommitted targeted resolution probe tests whether current root constraints permit remediation. No advisory exemptions, production version changes or merge in this follow-up. No real MCP database mutations or provider traffic.
