@@ -2,22 +2,23 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\User;
 use App\Enums\UserRole;
+use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
-use Illuminate\Support\Str;
+use App\Models\User;
+use App\Services\VerificationDelivery;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
     /**
      * Get all staff users for the admin's hotel
-     * @param Request $request
+     *
      * @return \Illuminate\Http\JsonResponse
-     * 
+     *
      * Returns a paginated list of staff users (receptionist, manager) for the hotel.
      * Excludes admins and clients.
      */
@@ -26,9 +27,9 @@ class UserController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -40,7 +41,7 @@ class UserController extends Controller
         if ($search = $request->string('search')->toString()) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
+                    ->orWhere('email', 'like', "%{$search}%");
             });
         }
 
@@ -53,7 +54,7 @@ class UserController extends Controller
         }
 
         // Filter by active status
-        if (!is_null($request->input('active'))) {
+        if (! is_null($request->input('active'))) {
             $query->where('active', filter_var($request->input('active'), FILTER_VALIDATE_BOOLEAN));
         }
 
@@ -64,7 +65,7 @@ class UserController extends Controller
 
     /**
      * Get a specific staff user
-     * @param int $id
+     *
      * @return \Illuminate\Http\JsonResponse
      */
     public function show(int $id)
@@ -72,9 +73,9 @@ class UserController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -89,7 +90,7 @@ class UserController extends Controller
 
     /**
      * Create a new staff user
-     * @param Request $request
+     *
      * @return \Illuminate\Http\JsonResponse
      */
     public function store(Request $request)
@@ -97,9 +98,9 @@ class UserController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -154,8 +155,7 @@ class UserController extends Controller
 
     /**
      * Update a staff user
-     * @param Request $request
-     * @param int $id
+     *
      * @return \Illuminate\Http\JsonResponse
      */
     public function update(Request $request, int $id)
@@ -164,9 +164,9 @@ class UserController extends Controller
             $user = auth()->user();
             $hotelId = $user->hotel_id;
 
-            if (!$hotelId) {
+            if (! $hotelId) {
                 return response()->json([
-                    'message' => 'User is not associated with a hotel'
+                    'message' => 'User is not associated with a hotel',
                 ], 400);
             }
 
@@ -178,7 +178,7 @@ class UserController extends Controller
             // Validate input
             $validated = $request->validate([
                 'name' => 'sometimes|string|max:255',
-                'email' => 'sometimes|string|email|max:255|unique:users,email,' . $id,
+                'email' => 'sometimes|string|email|max:255|unique:users,email,'.$id,
                 'password' => 'nullable|string|min:8',
                 'role' => 'sometimes|string|in:manager,receptionist',
                 'phoneNumber' => 'nullable|string|max:20',
@@ -193,7 +193,7 @@ class UserController extends Controller
             ]);
 
             $roleForValidation = $validated['role'] ?? $staffUser->role->value;
-            if ($roleForValidation === 'receptionist' && empty($validated['supervisor_id']) && !$staffUser->supervisor_id) {
+            if ($roleForValidation === 'receptionist' && empty($validated['supervisor_id']) && ! $staffUser->supervisor_id) {
                 return response()->json(['message' => 'Supervisor is required for receptionists'], 422);
             }
 
@@ -204,7 +204,7 @@ class UserController extends Controller
             if (isset($validated['email'])) {
                 $staffUser->email = $validated['email'];
             }
-            if (isset($validated['password']) && !empty($validated['password'])) {
+            if (isset($validated['password']) && ! empty($validated['password'])) {
                 $staffUser->password = $validated['password'];
             }
             if (isset($validated['role'])) {
@@ -223,7 +223,7 @@ class UserController extends Controller
             // Assign supervisor: only for receptionists; null otherwise
             if ($staffUser->role === UserRole::RECEPTIONIST) {
                 // Prevent self-supervision
-                if (!empty($validated['supervisor_id']) && $validated['supervisor_id'] == $staffUser->id) {
+                if (! empty($validated['supervisor_id']) && $validated['supervisor_id'] == $staffUser->id) {
                     return response()->json(['message' => 'User cannot supervise themselves'], 422);
                 }
                 $staffUser->supervisor_id = $validated['supervisor_id'] ?? $staffUser->supervisor_id;
@@ -241,7 +241,7 @@ class UserController extends Controller
         });
 
         if ($response instanceof UserResource && $response->resource->wasChanged('email')) {
-            $response->resource->sendEmailVerificationNotification();
+            VerificationDelivery::requireSent($response->resource);
         }
 
         return $response;
@@ -249,7 +249,7 @@ class UserController extends Controller
 
     /**
      * Delete a staff user
-     * @param int $id
+     *
      * @return \Illuminate\Http\JsonResponse
      */
     public function destroy(int $id)
@@ -258,9 +258,9 @@ class UserController extends Controller
             $user = auth()->user();
             $hotelId = $user->hotel_id;
 
-            if (!$hotelId) {
+            if (! $hotelId) {
                 return response()->json([
-                    'message' => 'User is not associated with a hotel'
+                    'message' => 'User is not associated with a hotel',
                 ], 400);
             }
 
@@ -272,7 +272,7 @@ class UserController extends Controller
             $staffUser->delete();
 
             return response()->json([
-                'message' => 'Staff user deleted successfully'
+                'message' => 'Staff user deleted successfully',
             ], 200);
         });
     }

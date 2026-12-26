@@ -143,3 +143,19 @@ Validated application candidate 76d06c397337ce6037437ceafc132af79e28a9f4, run ht
 | Manual coverage | Workflow dispatch uses Xdebug path coverage; push uses PCOV. No dispatch action available through current GitHub connection. Run manually on exact review SHA and retain evidence; do not equate PCOV and Xdebug metrics. |
 
 Decision: freeze a **draft review candidate with integration HOLD**, not a completed/approved CP03 release. No new schema, dependency or client contract introduced without agreement. Independent reviewer should classify these holds against frozen V1 acceptance and require bounded correction where material. Preserve all existing red evidence. Candidate head requires its own CI run; prior validated SHA and evidence remain explicit. No real Chapa calls, no merge, no release.
+
+## CP03-IR01-A — Provisional upstream reconciliation
+
+Original CP03 frozen review SHA 5b033dfad4b07f3688cbe865374e811b8241d233 and PR #54 remain unchanged. Combined review REQUEST_CHANGES; PR #53 approved and incorporated in CP02. CP02 IR02 candidate cab057cf056e4861dfdf981bca2a283b7a54e235 contains SE-01/SE-02 remediation and qualified Boost/main lock. CP02 CI 51969311904: 352/1987 baseline each DB; 23 inherited regression failures/1 pass/64 assertions; four inherited financial/inventory concurrency failures (76 assertions vs prior 78, execution-path variation requires inspection before attribution); security concurrency 2/41; mutation/restore/archive passed; coverage 4391/5395 statements and 193/350 methods; 113 routes verified; updated Pint flags 20 files vs 11 with previous version. No new baseline failures; no live OAuth qualification. CP02 is not independently approved yet.
+
+Common ancestor 327e22bfb60d57e7b9ed2cb200efa2da01310832; CP02 delta 36 paths, CP03 delta 33 paths. Four common paths: ChapaPaymentController, Receptionist ReservationController, RefundOwnershipTest, KnownPaymentDefectsTest. Three-way line reconciliation preserves both sets of non-overlapping hunks; identical overlapping whitespace/import edits applied once. Remaining CP02 files copied by exact blob; CP03 financial history and CI optimization preserved. Route inventory reconciled with CP03 promoted test filenames and candidate test mappings; 113 route guard retained. No financial business logic fix in this commit. New branch fix/cp03-ir01-financial, two parents original frozen CP03 and provisional CP02. Do not merge into main or change PR #54; upstream remains provisional until independent approval. Retest complete matrix using new dependency lock and inspect every changed outcome. Boost package available in local development; no direct MCP connection to this chat.
+
+### Bounded review sequence
+
+- FI-01/FI-02: reproduce missing/wrong mode and envelope validation, verify documented callback contract (GET trx_ref separate from signed POST webhook); do not infer deployment mode from secrets or call live providers.
+- FI-03: explicit customer-scoped checkout operation identity, stable replay and changed-payload conflict; preserve ambiguous external outcomes; document client contract.
+- FI-04: shared settlement invariants and balance recalculation for reservation-linked captures.
+- FI-05: terminal reversed refund precedence, deterministic stale-response regression.
+- XI-01/XI-02: ownership retention and fresh authorization at financial claim creation under consistent locks. No broad retention redesign or credential bypass.
+- FI-06/XI-03/FI-07: controlled reconciliation with no blind POST, bounded payment projection and authoritative local response.
+- Full validation, frozen independent review; preserve CP04/05/06 deferrals and manual Xdebug hold. Full independent report absent; use supplied findings summary and exact source. No real external operations.

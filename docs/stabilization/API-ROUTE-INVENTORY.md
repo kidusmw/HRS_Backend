@@ -1,32 +1,33 @@
 # API route-to-test inventory
 
-Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit route declarations enumerated; 112 have a candidate mapping from the existing test audit and reviewed tests; 0 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Runtime method/URI list verified exactly in run 51613062622. Individual mapping adequacy remains for independent review. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
+Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit route declarations enumerated (112 historical + one IR02 recovery route); 113 have a candidate mapping from the existing test audit and reviewed tests; 0 are unmapped. This is a conservative manually assigned inventory, not measured coverage or evidence every mapping exercises all branches. Unmapped may include indirect or dynamic calls. Runtime method/URI list verified exactly in run 51613062622. Individual mapping adequacy remains for independent review. HEAD aliases and framework-generated routes are not counted. Direct-action and concurrency tests supplement this inventory. No route is considered fully covered based on this table alone.
 
 | Method | Route | Candidate test file(s) / gap |
 |---|---|---|
-| POST | `/api/register` | Feature/Auth/RegisterTest.php |
-| POST | `/api/login` | Feature/Auth/LoginTest.php; RoleAccessTest.php |
+| POST | `/api/register` | Feature/Auth/RegisterTest.php; Feature/Auth/AccountVerificationBoundaryTest.php |
+| POST | `/api/login` | Feature/Auth/LoginTest.php; Feature/Auth/RoleAccessTest.php; Feature/Auth/AccountVerificationBoundaryTest.php; Concurrency/CredentialRaceTest.php |
 | GET | `/api/auth/google/redirect` | Feature/Auth/GoogleRedirectTest.php |
-| GET | `/api/auth/google/callback` | Feature/Auth/GoogleAuthenticationTest.php; Regression/OAuthSecurityDefectsTest.php |
+| GET | `/api/auth/google/callback` | Feature/Auth/GoogleAuthenticationTest.php (promoted OAuth regressions and same-browser replay) |
 | GET | `/api/system/settings` | Feature/SuperAdmin/SettingsOperationsTest.php |
-| GET | `/api/email/verify/{id}/{hash}` | Feature/Auth/AccountRecoveryTest.php |
-| POST | `/api/password/forgot` | Feature/Auth/AccountRecoveryTest.php |
-| POST | `/api/password/reset` | Feature/Auth/AccountRecoveryTest.php |
+| GET | `/api/email/verify/{id}/{hash}` | Feature/Auth/AccountRecoveryTest.php; Feature/Auth/CredentialLifecycleTest.php |
+| POST | `/api/email/verification-notification` | Feature/Auth/CP02IR02SecurityTest.php; Feature/Auth/VerificationResendTest.php (IR02 HTTP positive, denial, throttle and delivery recovery) |
+| POST | `/api/password/forgot` | Feature/Auth/AccountRecoveryTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php |
+| POST | `/api/password/reset` | Feature/Auth/AccountRecoveryTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Concurrency/CredentialRaceTest.php |
 | GET | `/api/customer/hotels` | Feature/Customer/PublicHotelTest.php |
 | GET | `/api/customer/hotels/{id}` | Feature/Customer/PublicHotelTest.php |
 | GET | `/api/customer/hotels/{hotelId}/reviews` | Feature/Customer/HotelReviewTest.php |
 | GET | `/api/customer/hotels/{hotelId}/availability` | Feature/Customer/AvailabilityTest.php |
 | GET | `/api/customer/hotels/{hotelId}/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/customer/hotels/{hotelId}/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php |
-| POST | `/api/webhooks/chapa` | Feature/Payments/ChapaWebhookTest.php (HTTP signature denial); Feature/Payments/ChapaFulfillmentTest.php (direct action positive) |
-| GET | `/api/payments/chapa/verify` | Feature/Payments/PublicVerifyValidationTest.php; Feature/Payments/PaymentVerificationTest.php; Regression/PublicVerifyDefectsTest.php; Regression/VerificationReplayDefectsTest.php |
-| POST | `/api/logout` | Feature/Auth/BearerProfileTest.php |
+| POST | `/api/webhooks/chapa` | Feature/Payments/ChapaWebhookTest.php (HTTP signature denial); Feature/Payments/ChapaFulfillmentTest.php (direct action positive); Feature/Payments/CP03WebhookSettlementTest.php; Feature/Payments/CP03CaptureRecoveryTest.php; Feature/Payments/CP03LateCaptureExpiryTest.php |
+| GET | `/api/payments/chapa/verify` | Feature/Payments/PublicVerifyValidationTest.php; Feature/Payments/PaymentVerificationTest.php; Feature/Payments/PublicVerifyIntegrityTest.php; Feature/Payments/VerificationReplayIntegrityTest.php; Feature/Payments/CP03SettlementTest.php |
+| POST | `/api/logout` | Feature/Auth/BearerProfileTest.php; Feature/Auth/LogoutContractTest.php; Feature/Auth/AccountVerificationBoundaryTest.php |
 | GET | `/api/profile` | Feature/Auth/BearerProfileTest.php |
-| PUT | `/api/profile` | Feature/Auth/BearerProfileTest.php |
+| PUT | `/api/profile` | Feature/Auth/BearerProfileTest.php; Feature/Auth/CredentialLifecycleTest.php |
 | PUT | `/api/profile/password` | Feature/Auth/ProfilePasswordTest.php |
-| POST | `/api/customer/reservation-intents` | Feature/Customer/ReservationIntentTest.php; Feature/Payments/CheckoutInitiationTest.php |
+| POST | `/api/customer/reservation-intents` | Feature/Customer/ReservationIntentTest.php; Feature/Payments/CheckoutInitiationTest.php; Feature/Payments/CP03CheckoutIntegrityTest.php |
 | GET | `/api/customer/payments/status` | Feature/Payments/ChapaFulfillmentTest.php |
-| POST | `/api/customer/payments/{paymentId}/refund` | Feature/Payments/RefundOwnershipTest.php (B01 candidate HTTP positive/denial); Feature/Payments/RefundEligibilityTest.php (direct action positive); Regression/RefundOutcomeDefectsTest.php (T03) |
+| POST | `/api/customer/payments/{paymentId}/refund` | Feature/Payments/RefundOwnershipTest.php (B01 candidate HTTP positive/denial); Feature/Payments/RefundEligibilityTest.php (direct action positive); Feature/Payments/RefundOutcomeIntegrityTest.php (T03); Feature/Payments/CP03RefundIntegrityTest.php |
 | GET | `/api/customer/reservations` | Feature/Customer/ReservationOwnershipTest.php |
 | GET | `/api/customer/reviews/mine` | Feature/Customer/HotelReviewTest.php |
 | POST | `/api/customer/reviews` | Feature/Customer/HotelReviewTest.php |
@@ -35,8 +36,8 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/admin/users` | Feature/Admin/StaffManagementTest.php |
 | POST | `/api/admin/users` | Feature/Admin/StaffManagementTest.php |
 | GET | `/api/admin/users/{id}` | Feature/Admin/StaffManagementTest.php (HTTP positive); Feature/Auth/RoleAccessTest.php (foreign denial) |
-| PUT | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (HTTP foreign denial only) |
-| DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (HTTP foreign denial only) |
+| PUT | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive, revocation and rollback) |
+| DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive and recovery reassignment) |
 | GET | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | POST | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | GET | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial only) |
@@ -83,7 +84,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/receptionist/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/receptionist/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/receptionist/reservations` | Feature/Receptionist/RoomOperationsTest.php |
-| POST | `/api/receptionist/reservations` | Feature/Receptionist/WalkInTest.php; Regression/KnownDataIntegrityDefectsTest.php; Regression/WalkInAccountIntegrityDefectsTest.php (pending CI); Concurrency/InventoryAndPaymentRaceTest.php |
+| POST | `/api/receptionist/reservations` | Feature/Receptionist/WalkInTest.php; Feature/Receptionist/WalkInAccountIntegrityTest.php (promoted account regressions); Regression/KnownDataIntegrityDefectsTest.php; Concurrency/InventoryAndPaymentRaceTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/confirm` | Feature/Receptionist/ReservationLifecycleTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/cancel` | Feature/Receptionist/ReservationLifecycleTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/check-in` | Feature/Receptionist/ReservationLifecycleTest.php |
@@ -93,11 +94,11 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 | GET | `/api/super_admin/users` | Feature/SuperAdmin/UserControllerTest.php |
 | POST | `/api/super_admin/users` | Feature/SuperAdmin/UserControllerTest.php |
 | GET | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
-| PUT | `/api/super_admin/users/{id}` | Feature/SuperAdmin/UserControllerTest.php |
+| PUT | `/api/super_admin/users/{id}` | Feature/SuperAdmin/UserControllerTest.php; Feature/SuperAdmin/UserUpdateIntegrityTest.php; Feature/Auth/CredentialLifecycleTest.php |
 | PATCH | `/api/super_admin/users/{id}/activate` | Feature/SuperAdmin/UserControllerTest.php |
 | PATCH | `/api/super_admin/users/{id}/deactivate` | Feature/SuperAdmin/UserControllerTest.php |
-| POST | `/api/super_admin/users/{id}/reset-password` | Feature/SuperAdmin/UserControllerTest.php |
-| DELETE | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
+| POST | `/api/super_admin/users/{id}/reset-password` | Feature/SuperAdmin/UserControllerTest.php; Feature/SuperAdmin/PasswordResetSecurityTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Concurrency/CredentialRaceTest.php |
+| DELETE | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Auth/CredentialLifecycleTest.php |
 | GET | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php |
 | POST | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php |
 | GET | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
@@ -120,4 +121,4 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 112 explicit
 
 Final reconciliation: all mapped test files have executed in their respective suites; this is not proof each mapped route was positively exercised. Full backup and global backup list HTTP positive coverage remain gaps; archive rehearsal invokes actual service only. See [final handoff](CP01-REVIEW-HANDOFF.md).
 
-F07: nine pairs lack demonstrated successful HTTP behavior: webhook, refund, staff PUT/DELETE, room GET/PUT/DELETE, global backup GET/full POST. Defect-triggering success is not an accepted positive oracle. Carry positives into relevant fix checkpoints. Prior 112/112 runtime match remains accepted, revised CI pending.
+Historical CP01 F07 identified nine pairs lacking demonstrated successful HTTP behavior. CP02 B01 adds owned refund HTTP positive controls (synthetic provider; terminal outcome/revalidation still CP03), and IR01-A adds staff PUT/DELETE positives. Six pairs still lack demonstrated successful HTTP behavior: webhook, room GET/PUT/DELETE, global backup GET/full POST. Defect-triggering success is not an accepted positive oracle. Carry positives into relevant fix checkpoints. CP02 independent review at 6f8762c verified 112/112 runtime mappings. Revised exact candidate runtime comparison remains a final verification gate.

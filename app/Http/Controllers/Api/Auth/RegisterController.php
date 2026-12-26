@@ -2,16 +2,17 @@
 
 namespace App\Http\Controllers\Api\Auth;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 use App\Enums\UserRole;
+use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\VerificationDelivery;
+use Illuminate\Http\Request;
 
 class RegisterController extends Controller
 {
     /**
      * Public registration for customers only
-     * @param Request $request
+     *
      * @return \Illuminate\Http\JsonResponse
      */
     public function register(Request $request)
@@ -21,13 +22,13 @@ class RegisterController extends Controller
             'email' => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|min:8|confirmed',
             'phoneNumber' => 'required|string|regex:/^\+[1-9]\d{1,14}$/|unique:users,phone_number',
-        ], 
-        // Validation messages
-        [
-            'phoneNumber.required' => 'Phone number is required',
-            'phoneNumber.regex' => 'Phone number must be in E.164 format (e.g., +251912345678)',
-            'phoneNumber.unique' => 'Phone number is already in use.',
-        ]);
+        ],
+            // Validation messages
+            [
+                'phoneNumber.required' => 'Phone number is required',
+                'phoneNumber.regex' => 'Phone number must be in E.164 format (e.g., +251912345678)',
+                'phoneNumber.unique' => 'Phone number is already in use.',
+            ]);
 
         $user = User::create([
             'name' => $request->name,
@@ -37,8 +38,8 @@ class RegisterController extends Controller
             'role' => UserRole::CLIENT,
         ]);
 
-        // Always send verification email (works in all environments)
-        $user->sendEmailVerificationNotification();
+        // Delivery failure must not undo the committed unverified account.
+        VerificationDelivery::requireSent($user);
 
         return response()->json([
             'message' => 'User registered successfully',

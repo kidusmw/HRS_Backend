@@ -9,9 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class RoleMiddleware
 {
-    public function __construct(private readonly EnsureVerifiedAccount $account)
-    {
-    }
+    public function __construct(private readonly EnsureVerifiedAccount $account) {}
 
     public function handle(Request $request, Closure $next, ...$allowedRoles): Response
     {
