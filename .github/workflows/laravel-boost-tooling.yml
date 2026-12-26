@@ -1,0 +1,46 @@
+name: Resolve Laravel Boost development dependency
+on:
+  push:
+    branches: [tooling/laravel-boost]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
+          coverage: none
+          tools: composer:v2
+      - name: Resolve without installing or running package code
+        run: |
+          cp composer.lock /tmp/hrs-original-lock.json
+          composer require --dev laravel/boost --no-install --no-scripts --no-plugins --no-interaction --no-progress
+          composer validate --no-check-publish
+      - name: Verify dependency isolation and emit reproducible lock delta
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          old = json.loads(Path('/tmp/hrs-original-lock.json').read_text())
+          new = json.loads(Path('composer.lock').read_text())
+          assert old['packages'] == new['packages'], 'Production dependencies changed'
+          existing = {p['name']: p for p in old['packages-dev']}
+          resolved = {p['name']: p for p in new['packages-dev']}
+          for name, package in existing.items():
+              assert name in resolved and package['version'] == resolved[name]['version'] and package.get('source') == resolved[name].get('source'), f'Existing dev dependency changed: {name}'
+          assert 'laravel/boost' in resolved
+          print('BOOST_MANIFEST ' + json.dumps(json.loads(Path('composer.json').read_text()), separators=(',', ':')))
+          print('BOOST_LOCK_METADATA ' + json.dumps({k:v for k,v in new.items() if k not in ('packages','packages-dev')}, separators=(',', ':')))
+          print('BOOST_DEV_ORDER ' + json.dumps(list(resolved), separators=(',', ':')))
+          for name, package in resolved.items():
+              if existing.get(name) != package:
+                  print('BOOST_DEV_RECORD ' + json.dumps(package, separators=(',', ':')))
+          print('BOOST_RESOLUTION_COMPLETE ' + resolved['laravel/boost']['version'])
+          PY
