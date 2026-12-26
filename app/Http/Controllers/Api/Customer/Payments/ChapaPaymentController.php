@@ -5,21 +5,18 @@ namespace App\Http\Controllers\Api\Customer\Payments;
 use App\Actions\Payments\Chapa\RefundChapaPaymentAction;
 use App\Actions\Payments\Chapa\VerifyChapaPaymentAction;
 use App\DTO\Payments\Chapa\RefundChapaPaymentRequestDto;
-use App\Exceptions\Payments\PaymentNotCompletedException;
-use App\Exceptions\Payments\PaymentRefundWindowExpiredException;
 use App\Http\Controllers\Controller;
+use App\Models\Payment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
-use App\Models\Payment;
 
 class ChapaPaymentController extends Controller
 {
     public function __construct(
         private VerifyChapaPaymentAction $verifyAction,
         private RefundChapaPaymentAction $refundAction
-    ) {
-    }
+    ) {}
 
     /**
      * Verify Chapa payment
@@ -74,7 +71,7 @@ class ChapaPaymentController extends Controller
             ->with(['reservationIntent', 'reservation'])
             ->first();
 
-        if (!$payment) {
+        if (! $payment) {
             return response()->json([
                 'message' => 'Payment not found',
             ], 404);
@@ -130,4 +127,3 @@ class ChapaPaymentController extends Controller
         ]);
     }
 }
-

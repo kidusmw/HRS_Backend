@@ -31,6 +31,7 @@ beforeEach(function () {
             'check_in' => '2026-01-11', 'check_out' => '2026-01-13', 'nights' => 2,
             'total_amount' => 100, 'currency' => 'ETB', 'status' => 'confirmed', 'expires_at' => now()->addDay(),
         ]) : null;
+
         return Payment::create(['reservation_id' => $reservation?->id, 'reservation_intent_id' => $intent?->id,
             'amount' => 100, 'currency' => 'ETB', 'method' => PaymentMethod::CHAPA,
             'status' => PaymentTransactionStatus::PAID, 'paid_at' => now()->subHour(),

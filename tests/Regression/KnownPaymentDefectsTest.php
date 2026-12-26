@@ -2,7 +2,6 @@
 
 use App\Actions\Payments\Chapa\HandleChapaWebhookAction;
 use App\Enums\PaymentMethod;
-use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
 use App\Enums\RoomStatus;
 use App\Models\Hotel;

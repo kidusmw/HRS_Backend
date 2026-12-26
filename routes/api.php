@@ -1,56 +1,55 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\BackupController as AdminBackupController;
+use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Api\Admin\HotelImageController as AdminHotelImageController;
+use App\Http\Controllers\Api\Admin\HotelLogoController;
+use App\Http\Controllers\Api\Admin\LogController as AdminLogController;
+use App\Http\Controllers\Api\Admin\NotificationController as AdminNotificationController;
+use App\Http\Controllers\Api\Admin\PaymentController as AdminPaymentController;
+use App\Http\Controllers\Api\Admin\RoomController as AdminRoomController;
+use App\Http\Controllers\Api\Admin\RoomImageController as AdminRoomImageController;
+use App\Http\Controllers\Api\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Api\Admin\UserController;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\Auth\RegisterController;
+use App\Http\Controllers\Api\Admin\UserController as AdminUserManagementController;
 use App\Http\Controllers\Api\Auth\LoginController;
 use App\Http\Controllers\Api\Auth\LogoutController;
-use App\Http\Controllers\Api\Auth\VerifyEmailController;
 use App\Http\Controllers\Api\Auth\PasswordResetController;
+use App\Http\Controllers\Api\Auth\RegisterController;
+use App\Http\Controllers\Api\Auth\VerifyEmailController;
+use App\Http\Controllers\Api\ChapaWebhookController;
+use App\Http\Controllers\Api\Customer\AvailabilityCalendarController as CustomerAvailabilityCalendarController;
+use App\Http\Controllers\Api\Customer\AvailabilityController as CustomerAvailabilityController;
+use App\Http\Controllers\Api\Customer\CustomerReservationController;
+use App\Http\Controllers\Api\Customer\HotelController as CustomerHotelController;
+use App\Http\Controllers\Api\Customer\Payments\ChapaPaymentController as CustomerChapaPaymentController;
+use App\Http\Controllers\Api\Customer\ReservationIntentController;
+use App\Http\Controllers\Api\Customer\ReviewController as CustomerReviewController;
+use App\Http\Controllers\Api\Manager\ActivityController as ManagerActivityController;
+use App\Http\Controllers\Api\Manager\AlertController as ManagerAlertController;
+use App\Http\Controllers\Api\Manager\AttendanceController as ManagerAttendanceController;
+use App\Http\Controllers\Api\Manager\BookingController as ManagerBookingController;
+use App\Http\Controllers\Api\Manager\DashboardController as ManagerDashboardController;
+use App\Http\Controllers\Api\Manager\EmployeeController as ManagerEmployeeController;
+use App\Http\Controllers\Api\Manager\NotificationController as ManagerNotificationController;
+use App\Http\Controllers\Api\Manager\OccupancyController as ManagerOccupancyController;
+use App\Http\Controllers\Api\Manager\OverrideController as ManagerOverrideController;
+use App\Http\Controllers\Api\Manager\ReportController as ManagerReportController;
+use App\Http\Controllers\Api\Receptionist\AvailabilityController as ReceptionistAvailabilityController;
+use App\Http\Controllers\Api\Receptionist\DashboardController as ReceptionistDashboardController;
+use App\Http\Controllers\Api\Receptionist\ReportController as ReceptionistReportController;
+use App\Http\Controllers\Api\Receptionist\ReservationController as ReceptionistReservationController;
+use App\Http\Controllers\Api\Receptionist\RoomController as ReceptionistRoomController;
 use App\Http\Controllers\Api\Shared\ProfileController;
+use App\Http\Controllers\Api\SuperAdmin\BackupController as SuperAdminBackupController;
 use App\Http\Controllers\Api\SuperAdmin\DashboardController as SuperAdminDashboardController;
-use App\Http\Controllers\Api\SuperAdmin\UserController as SuperAdminUserController;
 use App\Http\Controllers\Api\SuperAdmin\HotelController as SuperAdminHotelController;
 use App\Http\Controllers\Api\SuperAdmin\LogController as SuperAdminLogController;
-use App\Http\Controllers\Api\SuperAdmin\BackupController as SuperAdminBackupController;
-use App\Http\Controllers\Api\SuperAdmin\SettingsController as SuperAdminSettingsController;
 use App\Http\Controllers\Api\SuperAdmin\NotificationController as SuperAdminNotificationController;
-use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
-use App\Http\Controllers\Api\Admin\UserController as AdminUserManagementController;
-use App\Http\Controllers\Api\Admin\RoomController as AdminRoomController;
-use App\Http\Controllers\Api\Admin\PaymentController as AdminPaymentController;
-use App\Http\Controllers\Api\Admin\LogController as AdminLogController;
-use App\Http\Controllers\Api\Admin\BackupController as AdminBackupController;
-use App\Http\Controllers\Api\Admin\SettingsController as AdminSettingsController;
-use App\Http\Controllers\Api\Admin\HotelLogoController;
-use App\Http\Controllers\Api\Admin\HotelImageController as AdminHotelImageController;
-use App\Http\Controllers\Api\Admin\RoomImageController as AdminRoomImageController;
-use App\Http\Controllers\Api\Admin\NotificationController as AdminNotificationController;
-use App\Http\Controllers\Api\Manager\EmployeeController as ManagerEmployeeController;
-use App\Http\Controllers\Api\Manager\AttendanceController as ManagerAttendanceController;
-use App\Http\Controllers\Api\Manager\OverrideController as ManagerOverrideController;
-use App\Http\Controllers\Api\Manager\AlertController as ManagerAlertController;
-use App\Http\Controllers\Api\Manager\BookingController as ManagerBookingController;
-use App\Http\Controllers\Api\Manager\ReportController as ManagerReportController;
-use App\Http\Controllers\Api\Manager\DashboardController as ManagerDashboardController;
-use App\Http\Controllers\Api\Manager\OccupancyController as ManagerOccupancyController;
-use App\Http\Controllers\Api\Manager\NotificationController as ManagerNotificationController;
-use App\Http\Controllers\Api\Manager\ActivityController as ManagerActivityController;
-use App\Http\Controllers\Api\Receptionist\DashboardController as ReceptionistDashboardController;
-use App\Http\Controllers\Api\Receptionist\RoomController as ReceptionistRoomController;
-use App\Http\Controllers\Api\Receptionist\ReservationController as ReceptionistReservationController;
-use App\Http\Controllers\Api\Receptionist\ReportController as ReceptionistReportController;
-use App\Http\Controllers\Api\Receptionist\AvailabilityController as ReceptionistAvailabilityController;
-use App\Http\Controllers\Api\Customer\HotelController as CustomerHotelController;
-use App\Http\Controllers\Api\Customer\ReviewController as CustomerReviewController;
-use App\Http\Controllers\Api\Customer\AvailabilityController as CustomerAvailabilityController;
-use App\Http\Controllers\Api\Customer\AvailabilityCalendarController as CustomerAvailabilityCalendarController;
-use App\Http\Controllers\Api\Customer\Payments\ChapaPaymentController as CustomerChapaPaymentController;
-use App\Http\Controllers\Api\ChapaWebhookController;
-use App\Http\Controllers\Api\Customer\ReservationIntentController;
-use App\Http\Controllers\Api\Customer\CustomerReservationController;  
+use App\Http\Controllers\Api\SuperAdmin\SettingsController as SuperAdminSettingsController;
+use App\Http\Controllers\Api\SuperAdmin\UserController as SuperAdminUserController;
 use App\Http\Controllers\Api\SystemSettingsController;
+use Illuminate\Support\Facades\Route;
 
 /**
  * Public Routes
@@ -79,10 +78,10 @@ Route::prefix('customer')->group(function () {
     // Hotels
     Route::get('/hotels', [CustomerHotelController::class, 'index']);
     Route::get('/hotels/{id}', [CustomerHotelController::class, 'show']);
-    
+
     // Reviews
     Route::get('/hotels/{hotelId}/reviews', [CustomerReviewController::class, 'index']);
-    
+
     // Availability
     Route::get('/hotels/{hotelId}/availability', [CustomerAvailabilityController::class, 'show']);
     Route::get('/hotels/{hotelId}/availability/checkin-dates', [CustomerAvailabilityCalendarController::class, 'checkInDates']);
@@ -257,7 +256,6 @@ Route::prefix('receptionist')->middleware(['auth:sanctum', 'role:receptionist'])
  * Super Admin API
  * Base: /api/super_admin/*
  */
-
 Route::prefix('super_admin')->middleware(['auth:sanctum', 'role:superadmin'])->group(function () {
     // Dashboard
     Route::get('/dashboard/metrics', [SuperAdminDashboardController::class, 'metrics']);

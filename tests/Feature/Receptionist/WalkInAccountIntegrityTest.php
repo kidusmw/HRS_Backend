@@ -73,7 +73,7 @@ it('T18 preserves repeat walk-ins and contact search without automatic account l
 
 it('S11 excludes raw contact, special requests and arbitrary input from walk-in operational logs', function () {
     $logger = Log::getLogger();
-    $handler = new TestHandler();
+    $handler = new TestHandler;
     $logger->pushHandler($handler);
     $payload = array_replace($this->payload, [
         'guestName' => 'synthetic-sensitive-guest',
