@@ -10,7 +10,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/auth/google/callback` | Feature/Auth/GoogleAuthenticationTest.php (promoted OAuth regressions and same-browser replay) |
 | GET | `/api/system/settings` | Feature/SuperAdmin/SettingsOperationsTest.php |
 | GET | `/api/email/verify/{id}/{hash}` | Feature/Auth/AccountRecoveryTest.php; Feature/Auth/CredentialLifecycleTest.php |
-| POST | `/api/email/verification-notification` | Regression/CP02IR02SecurityDefectsTest.php; Feature/Auth/VerificationResendTest.php (IR02 candidate; execution pending) |
+| POST | `/api/email/verification-notification` | Feature/Auth/CP02IR02SecurityTest.php; Feature/Auth/VerificationResendTest.php (IR02 HTTP positive, denial, throttle and delivery recovery) |
 | POST | `/api/password/forgot` | Feature/Auth/AccountRecoveryTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php |
 | POST | `/api/password/reset` | Feature/Auth/AccountRecoveryTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Concurrency/CredentialRaceTest.php |
 | GET | `/api/customer/hotels` | Feature/Customer/PublicHotelTest.php |
