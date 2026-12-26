@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\AuditLog;
-use App\Http\Resources\AuditLogResource;
 use App\Enums\UserRole;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\AuditLogResource;
+use App\Models\AuditLog;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 
 class LogController extends Controller
 {
@@ -24,22 +25,13 @@ class LogController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
-        // Start query with hotel scope - only logs for this hotel
-        // Explicitly ensure hotel_id is not null and matches the admin's hotel
-        // Exclude logs from super admin users - only show logs from hotel staff
-        $query = AuditLog::whereNotNull('hotel_id')
-            ->where('hotel_id', (int) $hotelId)
-            ->whereHas('user', function ($q) {
-                // Only show logs from hotel staff - exclude super admin users
-                $q->where('role', '!=', UserRole::SUPERADMIN->value);
-            })
-            ->with(['user', 'hotel']);
+        $query = $this->visibleLogs((int) $hotelId);
 
         // Filter by user
         if ($userId = $request->integer('userId')) {
@@ -83,20 +75,24 @@ class LogController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
-        // Get log and ensure it belongs to the admin's hotel
-        // Explicitly ensure hotel_id is not null and matches the admin's hotel
-        $log = AuditLog::whereNotNull('hotel_id')
-            ->where('hotel_id', (int) $hotelId)
-            ->with(['user', 'hotel'])
-            ->findOrFail($id);
+        $log = $this->visibleLogs((int) $hotelId)->findOrFail($id);
 
         return new AuditLogResource($log);
     }
-}
 
+    /** Use exactly the same authorization predicate for list and detail. */
+    private function visibleLogs(int $hotelId): Builder
+    {
+        return AuditLog::query()
+            ->whereNotNull('hotel_id')
+            ->where('hotel_id', $hotelId)
+            ->whereHas('user', fn ($query) => $query->where('role', '!=', UserRole::SUPERADMIN->value))
+            ->with(['user', 'hotel']);
+    }
+}
