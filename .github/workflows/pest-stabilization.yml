@@ -24,7 +24,8 @@ jobs:
   pest:
     name: Pest (${{ matrix.database }}, ${{ matrix.suite }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Xdebug path coverage previously exhausted the 15-minute job limit after tests passed.
+    timeout-minutes: ${{ matrix.suite == 'coverage' && 30 || 15 }}
     strategy:
       fail-fast: false
       # Keep engine-specific evidence available by explicit opt-in; push runs use SQLite only.

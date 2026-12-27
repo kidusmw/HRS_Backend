@@ -44,8 +44,8 @@ class EmployeeController extends Controller
             $underSupervision = $employee->supervisor !== null
                 && $employee->supervisor->id === $manager->id;
             $managerName = null;
-            
-            if (!$underSupervision && $employee->supervisor) {
+
+            if (! $underSupervision && $employee->supervisor) {
                 $managerName = $employee->supervisor->name;
             }
 
@@ -74,4 +74,3 @@ class EmployeeController extends Controller
         ]);
     }
 }
-

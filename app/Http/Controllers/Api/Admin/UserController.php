@@ -4,10 +4,11 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
-use App\Support\CurrentWriteAuthority;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\VerificationDelivery;
+use App\Support\CurrentWriteAuthority;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -18,7 +19,7 @@ class UserController extends Controller
     /**
      * Get all staff users for the admin's hotel
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * Returns a paginated list of staff users (receptionist, manager) for the hotel.
      * Excludes admins and clients.
@@ -67,7 +68,7 @@ class UserController extends Controller
     /**
      * Get a specific staff user
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function show(int $id)
     {
@@ -92,7 +93,7 @@ class UserController extends Controller
     /**
      * Create a new staff user
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function store(Request $request)
     {
@@ -162,7 +163,7 @@ class UserController extends Controller
     /**
      * Update a staff user
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function update(Request $request, int $id)
     {
@@ -267,7 +268,7 @@ class UserController extends Controller
     /**
      * Delete a staff user
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function destroy(int $id)
     {

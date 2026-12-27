@@ -6,16 +6,18 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AuditLogResource;
 use App\Models\AuditLog;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class LogController extends Controller
 {
     /**
      * Get all audit logs for the admin's hotel
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
-     * 
+     *
+     * @return JsonResponse
+     *
      * Returns a paginated list of audit logs for the hotel.
      * Supports filtering by user, action, and date range.
      * All logs are automatically filtered to the admin's hotel.
@@ -51,7 +53,7 @@ class LogController extends Controller
         if ($to = $request->date('to')) {
             // Add time to end of day for inclusive date range
             // Carbon is a library for working with dates and times in PHP
-            $toDate = \Carbon\Carbon::parse($to)->endOfDay();
+            $toDate = Carbon::parse($to)->endOfDay();
             $query->where('timestamp', '<=', $toDate);
         }
 
@@ -64,9 +66,9 @@ class LogController extends Controller
 
     /**
      * Get a specific audit log by ID
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
-     * 
+     *
+     * @return JsonResponse
+     *
      * Returns a single audit log entry.
      * Validates that the log belongs to the admin's hotel.
      */
@@ -93,6 +95,6 @@ class LogController extends Controller
             ->whereNotNull('hotel_id')
             ->where('hotel_id', $hotelId)
             ->whereHas('user', fn ($query) => $query->where('role', '!=', UserRole::SUPERADMIN->value))
-            ->with(['user', 'hotel']);
+            ->with(['user' => fn ($query) => $query->where('hotel_id', $hotelId), 'hotel']);
     }
 }

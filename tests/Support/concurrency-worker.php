@@ -65,11 +65,13 @@ Http::fake([
         if ($input['barrier'] === 'verify') {
             $atRacePoint();
         }
+
         return Http::response(['data' => ['status' => 'success', 'amount' => 200, 'currency' => 'ETB']]);
     },
     'https://gateway.example.test/v1/transaction/refund' => function () use ($dir, $id, $atRacePoint) {
         file_put_contents("$dir/$id.refund", "refund\n", FILE_APPEND | LOCK_EX);
         $atRacePoint();
+
         return Http::response(['data' => ['status' => 'refunded']]);
     },
 ]);

@@ -4,24 +4,28 @@ namespace App\Http\Controllers\Api\SuperAdmin;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
-use App\Support\CurrentWriteAuthority;
 use App\Http\Requests\SuperAdmin\StoreUserRequest;
 use App\Http\Requests\SuperAdmin\UpdateUserRequest;
 use App\Http\Resources\UserResource;
+use App\Models\Hotel;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\VerificationDelivery;
+use App\Support\CurrentWriteAuthority;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class UserController extends Controller
 {
     /**
      * Get all users
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * This method returns a paginated list of users.
      * The users are filtered by the following criteria:
@@ -80,7 +84,7 @@ class UserController extends Controller
      * Create a new user
      *
      * @param  Request  $request
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * This method creates a new user.
      * The user is created with the following data:
@@ -108,7 +112,7 @@ class UserController extends Controller
         // Generate password only if generatePassword is true
         $generatePassword = $validated['generatePassword'] ?? false;
         if ($generatePassword) {
-            $validated['password'] = \Illuminate\Support\Str::random(12);
+            $validated['password'] = Str::random(12);
         } else {
             // Password is required (validated by Form Request), hash it
             $validated['password'] = \Hash::make($validated['password']);
@@ -124,8 +128,8 @@ class UserController extends Controller
             $user = User::create($validated);
 
             // If user is an admin and assigned to a hotel, sync with hotel's primary_admin_id
-            if ($user->role === \App\Enums\UserRole::ADMIN && $user->hotel_id) {
-                $hotel = \App\Models\Hotel::query()->lockForUpdate()->findOrFail($user->hotel_id);
+            if ($user->role === UserRole::ADMIN && $user->hotel_id) {
+                $hotel = Hotel::query()->lockForUpdate()->findOrFail($user->hotel_id);
                 if ($hotel && ! $hotel->primary_admin_id) {
                     // If hotel has no primary admin, make this user the primary admin
                     $hotel->primary_admin_id = $user->id;
@@ -143,7 +147,7 @@ class UserController extends Controller
     /**
      * Get a user by ID
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * This method returns a user by ID.
      * The user is returned in the response.
@@ -159,7 +163,7 @@ class UserController extends Controller
      * Update a user
      *
      * @param  Request  $request
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * This method updates a user.
      * The user is updated with the following data:
@@ -212,8 +216,8 @@ class UserController extends Controller
             // Compare the enum values properly (original might be string, validated is enum after normalization)
             $roleChanged = false;
             if (isset($validated['role'])) {
-                $oldRoleValue = $oldRole instanceof \App\Enums\UserRole ? $oldRole->value : $oldRole;
-                $newRoleValue = $validated['role'] instanceof \App\Enums\UserRole ? $validated['role']->value : $validated['role'];
+                $oldRoleValue = $oldRole instanceof UserRole ? $oldRole->value : $oldRole;
+                $newRoleValue = $validated['role'] instanceof UserRole ? $validated['role']->value : $validated['role'];
                 $roleChanged = $oldRoleValue !== $newRoleValue;
             }
 
@@ -247,9 +251,9 @@ class UserController extends Controller
             }
 
             // If role changed from ADMIN to non-ADMIN, clear primary_admin_id from all hotels
-            if ($roleChanged && $oldRole === \App\Enums\UserRole::ADMIN && $user->role !== \App\Enums\UserRole::ADMIN) {
+            if ($roleChanged && $oldRole === UserRole::ADMIN && $user->role !== UserRole::ADMIN) {
                 // User is no longer an admin, so they can't be a primary admin
-                $hotelsWithThisAdmin = \App\Models\Hotel::where('primary_admin_id', $user->id)->get();
+                $hotelsWithThisAdmin = Hotel::where('primary_admin_id', $user->id)->get();
                 foreach ($hotelsWithThisAdmin as $hotel) {
                     $hotel->primary_admin_id = null;
                     $hotel->save();
@@ -257,11 +261,11 @@ class UserController extends Controller
             }
 
             // If user is an admin and hotel_id changed, sync with hotel's primary_admin_id
-            if ($user->role === \App\Enums\UserRole::ADMIN && $hotelIdChanged) {
+            if ($user->role === UserRole::ADMIN && $hotelIdChanged) {
                 // If user is being unassigned from hotel (hotel_id set to null)
                 // Clear primary_admin_id from ALL hotels where this user is the primary admin
                 if ($newHotelId === null || $newHotelId === '') {
-                    $hotelsWithThisAdmin = \App\Models\Hotel::where('primary_admin_id', $user->id)->get();
+                    $hotelsWithThisAdmin = Hotel::where('primary_admin_id', $user->id)->get();
                     foreach ($hotelsWithThisAdmin as $hotel) {
                         $hotel->primary_admin_id = null;
                         $hotel->save();
@@ -272,7 +276,7 @@ class UserController extends Controller
 
                     // If user was primary admin of old hotel, unassign them from that hotel
                     if ($oldHotelId && $oldHotelId !== $newHotelIdInt) {
-                        $oldHotel = \App\Models\Hotel::where('primary_admin_id', $user->id)
+                        $oldHotel = Hotel::where('primary_admin_id', $user->id)
                             ->where('id', $oldHotelId)
                             ->first();
                         if ($oldHotel) {
@@ -282,7 +286,7 @@ class UserController extends Controller
                     }
 
                     // If user is assigned to a new hotel, make them the primary admin if no primary admin exists
-                    $newHotel = \App\Models\Hotel::find($newHotelIdInt);
+                    $newHotel = Hotel::find($newHotelIdInt);
                     if ($newHotel && ! $newHotel->primary_admin_id) {
                         $newHotel->primary_admin_id = $user->id;
                         $newHotel->save();
@@ -291,9 +295,9 @@ class UserController extends Controller
             }
 
             // If role changed to ADMIN and user has a hotel, sync with hotel's primary_admin_id
-            if ($roleChanged && $oldRole !== \App\Enums\UserRole::ADMIN && $user->role === \App\Enums\UserRole::ADMIN && $user->hotel_id) {
+            if ($roleChanged && $oldRole !== UserRole::ADMIN && $user->role === UserRole::ADMIN && $user->hotel_id) {
                 // User just became an admin and has a hotel assignment
-                $hotel = \App\Models\Hotel::find($user->hotel_id);
+                $hotel = Hotel::find($user->hotel_id);
                 if ($hotel && ! $hotel->primary_admin_id) {
                     // If hotel has no primary admin, make this user the primary admin
                     $hotel->primary_admin_id = $user->id;
@@ -317,7 +321,7 @@ class UserController extends Controller
     /**
      * Activate a user
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * This method activates a user.
      * The user is activated and returned in the response.
@@ -344,7 +348,7 @@ class UserController extends Controller
     /**
      * Deactivate a user
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * This method deactivates a user.
      * The user is deactivated and returned in the response.
@@ -414,7 +418,7 @@ class UserController extends Controller
     /**
      * Delete a user
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * This method deletes a user.
      * Before deletion, it:
@@ -451,8 +455,8 @@ class UserController extends Controller
                 $userRole = $user->role;
 
                 // If user is an admin and is primary admin of any hotel, clear that relationship
-                if ($userRole === \App\Enums\UserRole::ADMIN) {
-                    $hotelsWithThisAdmin = \App\Models\Hotel::where('primary_admin_id', $user->id)->get();
+                if ($userRole === UserRole::ADMIN) {
+                    $hotelsWithThisAdmin = Hotel::where('primary_admin_id', $user->id)->get();
                     foreach ($hotelsWithThisAdmin as $hotel) {
                         $hotel->primary_admin_id = null;
                         $hotel->save();
@@ -471,12 +475,12 @@ class UserController extends Controller
 
                 return response()->json(['message' => 'User deleted successfully']);
             });
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+        } catch (ModelNotFoundException $e) {
             return response()->json([
                 'message' => 'User not found',
                 'error' => "User with ID {$id} does not exist",
             ], 404);
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+        } catch (HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
             \Log::error('User deletion error', [

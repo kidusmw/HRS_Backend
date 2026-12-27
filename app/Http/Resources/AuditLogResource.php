@@ -16,7 +16,7 @@ class AuditLogResource extends JsonResource
         return [
             'id' => $this->id,
             'timestamp' => $this->timestamp->toIso8601String(),
-            'userName' => $this->user?->name ?? 'System',
+            'userName' => $this->user?->name ?? ($this->user_id === null ? 'System' : 'Unavailable'),
             'userId' => $this->user_id,
             'action' => $this->action,
             'hotelId' => $this->hotel_id,
@@ -25,4 +25,3 @@ class AuditLogResource extends JsonResource
         ];
     }
 }
-
