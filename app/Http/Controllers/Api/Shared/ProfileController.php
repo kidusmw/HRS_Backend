@@ -6,13 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Profile\UpdatePasswordRequest;
 use App\Http\Requests\Profile\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
+use App\Models\User;
+use App\Services\VerificationDelivery;
+use App\Support\CurrentWriteAuthority;
 use App\Support\Media;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
-use App\Models\User;
-use Laravel\Sanctum\PersonalAccessToken;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 
 class ProfileController extends Controller
@@ -49,7 +50,7 @@ class ProfileController extends Controller
             }
 
             // Remove existing avatar if requested
-            if (!empty($validated['removeAvatar']) && $user->avatar_path) {
+            if (! empty($validated['removeAvatar']) && $user->avatar_path) {
                 Media::deleteIfPresent($user->avatar_path);
                 $user->avatar_path = null;
             }
@@ -82,7 +83,7 @@ class ProfileController extends Controller
         });
 
         if ($response->resource->wasChanged('email')) {
-            $response->resource->sendEmailVerificationNotification();
+            VerificationDelivery::requireSent($response->resource);
         }
 
         return $response;
@@ -115,16 +116,6 @@ class ProfileController extends Controller
 
     private function lockedCurrentAccount(Request $request): User
     {
-        $principal = $request->user();
-        $user = User::query()->lockForUpdate()->findOrFail($principal->id);
-        abort_unless($user->active && $user->hasVerifiedEmail(), 403);
-
-        if ($request->headers->has('Authorization')) {
-            $token = $principal->currentAccessToken();
-            abort_unless($token instanceof PersonalAccessToken
-                && $user->tokens()->whereKey($token->getKey())->exists(), 401);
-        }
-
-        return $user;
+        return CurrentWriteAuthority::requireCurrent($request, lock: true);
     }
 }

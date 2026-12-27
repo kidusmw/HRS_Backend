@@ -2,17 +2,19 @@
 
 namespace App\Http\Controllers\Api\Receptionist;
 
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
+use App\Enums\PaymentTransactionStatus;
+use App\Enums\RoomStatus;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
-use App\Models\Reservation;
 use App\Models\Payment;
+use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\User;
-use App\Enums\UserRole;
-use App\Enums\PaymentMethod;
-use App\Enums\PaymentTransactionStatus;
-use App\Enums\PaymentStatus;
 use App\Services\AuditLogger;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -22,8 +24,8 @@ class ReservationController extends Controller
 {
     /**
      * Get all reservations for the receptionist's hotel
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function index(Request $request)
     {
@@ -35,12 +37,13 @@ class ReservationController extends Controller
             'hotel_id' => $hotelId,
         ]);
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             Log::warning('Receptionist reservations list accessed without hotel_id', [
                 'receptionist_id' => $receptionist->id,
             ]);
+
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -51,7 +54,12 @@ class ReservationController extends Controller
         $search = $request->input('search');
 
         $query = Reservation::query()
-            ->with(['room', 'user', 'payments'])
+            ->with([
+                'room',
+                'user',
+                // Keep provider and reconciliation evidence out of operational responses.
+                'payments:id,reservation_id,reservation_intent_id,amount,currency,method,status,transaction_reference,collected_by,paid_at,created_at,updated_at',
+            ])
             ->whereHas('room', function ($q) use ($hotelId) {
                 $q->where('hotel_id', $hotelId);
             });
@@ -76,8 +84,8 @@ class ReservationController extends Controller
                 })->orWhere('guest_name', 'like', "%{$search}%")
                     ->orWhere('guest_email', 'like', "%{$search}%")
                     ->orWhereHas('room', function ($sub) use ($search) {
-                    $sub->where('type', 'like', "%{$search}%");
-                })->orWhere('id', $search);
+                        $sub->where('type', 'like', "%{$search}%");
+                    })->orWhere('id', $search);
             });
         }
 
@@ -101,8 +109,8 @@ class ReservationController extends Controller
 
     /**
      * Create a walk-in reservation
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function store(Request $request)
     {
@@ -114,12 +122,13 @@ class ReservationController extends Controller
             'hotel_id' => $hotelId,
         ]);
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             Log::warning('Receptionist walk-in reservation without hotel_id', [
                 'receptionist_id' => $receptionist->id,
             ]);
+
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -145,9 +154,10 @@ class ReservationController extends Controller
                 'hotel_id' => $hotelId,
                 'invalid_fields' => $validator->errors()->keys(),
             ]);
+
             return response()->json([
                 'message' => 'Validation failed',
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 422);
         }
 
@@ -156,34 +166,36 @@ class ReservationController extends Controller
             ->where('hotel_id', $hotelId)
             ->first();
 
-        if (!$room) {
+        if (! $room) {
             Log::warning('Receptionist attempted walk-in reservation for invalid room', [
                 'receptionist_id' => $receptionist->id,
                 'hotel_id' => $hotelId,
                 'room_id' => $request->input('roomNumber'),
             ]);
+
             return response()->json([
-                'message' => 'Room not found or does not belong to your hotel'
+                'message' => 'Room not found or does not belong to your hotel',
             ], 404);
         }
 
         // Check if room is available
-        if ($room->status !== \App\Enums\RoomStatus::AVAILABLE) {
+        if ($room->status !== RoomStatus::AVAILABLE) {
             Log::warning('Receptionist attempted walk-in reservation for unavailable room', [
                 'receptionist_id' => $receptionist->id,
                 'hotel_id' => $hotelId,
                 'room_id' => $room->id,
                 'room_status' => $room->status?->value,
             ]);
+
             return response()->json([
-                'message' => 'Room is not available'
+                'message' => 'Room is not available',
             ], 422);
         }
 
         // Check for date conflicts
         $checkIn = Carbon::parse($request->input('checkIn'));
         $checkOut = Carbon::parse($request->input('checkOut'));
-        
+
         $conflictingReservation = Reservation::where('room_id', $room->id)
             // Inclusive overlap:
             // existing.check_in <= requested.check_out AND existing.check_out >= requested.check_in
@@ -200,8 +212,9 @@ class ReservationController extends Controller
                 'check_in' => $checkIn->toDateString(),
                 'check_out' => $checkOut->toDateString(),
             ]);
+
             return response()->json([
-                'message' => 'Room is already booked for the selected dates'
+                'message' => 'Room is already booked for the selected dates',
             ], 422);
         }
 
@@ -227,15 +240,16 @@ class ReservationController extends Controller
 
         // Get payment method - try both camelCase and snake_case
         $paymentMethod = $request->input('paymentMethod') ?? $request->input('payment_method');
-        
-        if (!$paymentMethod || !in_array($paymentMethod, ['cash', 'transfer'])) {
+
+        if (! $paymentMethod || ! in_array($paymentMethod, ['cash', 'transfer'])) {
             Log::error('Invalid or missing payment method in walk-in reservation', [
                 'receptionist_id' => $receptionist->id,
                 'hotel_id' => $hotelId,
                 'invalid_fields' => ['paymentMethod'],
             ]);
+
             return response()->json([
-                'message' => 'Payment method is required and must be either cash or transfer'
+                'message' => 'Payment method is required and must be either cash or transfer',
             ], 422);
         }
 
@@ -275,7 +289,7 @@ class ReservationController extends Controller
             'status' => PaymentTransactionStatus::PAID->value,
             // DB constraint: transaction_reference is unique (and in some envs effectively NOT NULL).
             // Walk-ins still need a reference for reconciliation, even if not from a gateway.
-            'transaction_reference' => 'walkin_' . (string) Str::uuid(),
+            'transaction_reference' => 'walkin_'.(string) Str::uuid(),
             'collected_by' => $receptionist->id,
             'meta' => [
                 'walk_in' => true,
@@ -322,15 +336,14 @@ class ReservationController extends Controller
 
         return response()->json([
             'message' => 'Walk-in reservation created successfully',
-            'data' => $reservation
+            'data' => $reservation,
         ], 201);
     }
 
     /**
      * Confirm a pending reservation
-     * @param Request $request
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function confirm(Request $request, int $id)
     {
@@ -343,9 +356,9 @@ class ReservationController extends Controller
             'reservation_id' => $id,
         ]);
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -361,8 +374,9 @@ class ReservationController extends Controller
                 'reservation_id' => $id,
                 'current_status' => $reservation->status,
             ]);
+
             return response()->json([
-                'message' => 'Only pending reservations can be confirmed'
+                'message' => 'Only pending reservations can be confirmed',
             ], 422);
         }
 
@@ -391,15 +405,14 @@ class ReservationController extends Controller
 
         return response()->json([
             'message' => 'Reservation confirmed successfully',
-            'data' => $reservation
+            'data' => $reservation,
         ]);
     }
 
     /**
      * Cancel a reservation
-     * @param Request $request
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function cancel(Request $request, int $id)
     {
@@ -412,9 +425,9 @@ class ReservationController extends Controller
             'reservation_id' => $id,
         ]);
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -424,14 +437,15 @@ class ReservationController extends Controller
 
         $oldStatus = $reservation->status;
 
-        if (!in_array($reservation->status, ['pending', 'confirmed'])) {
+        if (! in_array($reservation->status, ['pending', 'confirmed'])) {
             Log::warning('Receptionist attempted to cancel reservation in invalid status', [
                 'receptionist_id' => $receptionist->id,
                 'reservation_id' => $id,
                 'current_status' => $reservation->status,
             ]);
+
             return response()->json([
-                'message' => 'Only pending or confirmed reservations can be cancelled'
+                'message' => 'Only pending or confirmed reservations can be cancelled',
             ], 422);
         }
 
@@ -460,15 +474,14 @@ class ReservationController extends Controller
 
         return response()->json([
             'message' => 'Reservation cancelled successfully',
-            'data' => $reservation
+            'data' => $reservation,
         ]);
     }
 
     /**
      * Check-in a guest
-     * @param Request $request
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function checkIn(Request $request, int $id)
     {
@@ -481,9 +494,9 @@ class ReservationController extends Controller
             'reservation_id' => $id,
         ]);
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -499,8 +512,9 @@ class ReservationController extends Controller
                 'reservation_id' => $id,
                 'current_status' => $reservation->status,
             ]);
+
             return response()->json([
-                'message' => 'Only confirmed reservations can be checked in'
+                'message' => 'Only confirmed reservations can be checked in',
             ], 422);
         }
 
@@ -512,8 +526,9 @@ class ReservationController extends Controller
                 'reservation_id' => $id,
                 'check_in_date' => $checkInDate->toDateString(),
             ]);
+
             return response()->json([
-                'message' => 'Cannot check in before the check-in date'
+                'message' => 'Cannot check in before the check-in date',
             ], 422);
         }
 
@@ -524,7 +539,7 @@ class ReservationController extends Controller
         $room = $reservation->room;
         if ($room) {
             $oldRoomStatus = $room->status?->value ?? 'available';
-            $room->status = \App\Enums\RoomStatus::OCCUPIED;
+            $room->status = RoomStatus::OCCUPIED;
             $room->save();
 
             Log::info('Room status updated during check-in', [
@@ -558,15 +573,14 @@ class ReservationController extends Controller
 
         return response()->json([
             'message' => 'Guest checked in successfully',
-            'data' => $reservation
+            'data' => $reservation,
         ]);
     }
 
     /**
      * Check-out a guest
-     * @param Request $request
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function checkOut(Request $request, int $id)
     {
@@ -579,9 +593,9 @@ class ReservationController extends Controller
             'reservation_id' => $id,
         ]);
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -597,8 +611,9 @@ class ReservationController extends Controller
                 'reservation_id' => $id,
                 'current_status' => $reservation->status,
             ]);
+
             return response()->json([
-                'message' => 'Only checked-in reservations can be checked out'
+                'message' => 'Only checked-in reservations can be checked out',
             ], 422);
         }
 
@@ -609,7 +624,7 @@ class ReservationController extends Controller
         $room = $reservation->room;
         if ($room) {
             $oldRoomStatus = $room->status?->value ?? 'available';
-            
+
             // Check if room has other active reservations
             $hasOtherActiveReservations = Reservation::where('room_id', $room->id)
                 ->where('id', '!=', $reservation->id)
@@ -619,9 +634,9 @@ class ReservationController extends Controller
 
             // If there are other active reservations, keep room as occupied
             // Otherwise, set to maintenance (staff will mark it available after cleaning)
-            $room->status = $hasOtherActiveReservations 
-                ? \App\Enums\RoomStatus::OCCUPIED 
-                : \App\Enums\RoomStatus::MAINTENANCE;
+            $room->status = $hasOtherActiveReservations
+                ? RoomStatus::OCCUPIED
+                : RoomStatus::MAINTENANCE;
             $room->save();
 
             Log::info('Room status updated during check-out', [
@@ -656,8 +671,7 @@ class ReservationController extends Controller
 
         return response()->json([
             'message' => 'Guest checked out successfully',
-            'data' => $reservation
+            'data' => $reservation,
         ]);
     }
 }
-

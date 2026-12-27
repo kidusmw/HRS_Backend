@@ -3,20 +3,23 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Notifications\Notifiable;
-use Laravel\Sanctum\HasApiTokens; // Sanctum token management
 use App\Enums\UserRole;
 use App\Notifications\ResetPasswordNotification;
+use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\HasApiTokens;
+
+// Sanctum token management
 
 class User extends Authenticatable
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
+    /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable; // Include HasApiTokens to manage tokens
 
     /**
@@ -91,6 +94,18 @@ class User extends Authenticatable
         return $this->hasMany(Reservation::class);
     }
 
+    /**
+     * Any payment-linked ownership must survive administrative account deletion.
+     * Check before deletion side effects, within the account mutation transaction.
+     */
+    public function ownsFinancialRecords(): bool
+    {
+        return Payment::query()
+            ->whereHas('reservation', fn ($query) => $query->where('user_id', $this->getKey()))
+            ->orWhereHas('reservationIntent', fn ($query) => $query->where('user_id', $this->getKey()))
+            ->exists();
+    }
+
     public function createdBackups(): HasMany
     {
         return $this->hasMany(Backup::class, 'created_by');
@@ -152,7 +167,7 @@ class User extends Authenticatable
 
     /**
      * Send the password reset notification.
-     * 
+     *
      * Security: Uses custom notification that doesn't log sensitive information.
      */
     public function sendPasswordResetNotification($token)

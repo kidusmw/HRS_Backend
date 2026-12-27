@@ -36,6 +36,7 @@ function ir01WorkerWait(string $path, float $seconds): bool
         }
         usleep(10000);
     } while (microtime(true) < $deadline);
+
     return false;
 }
 if ($id === 'a') {

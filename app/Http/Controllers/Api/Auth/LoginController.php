@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers\Api\Auth;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\DB;
-use App\Models\User;
 use App\Enums\UserRole;
+use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\AuditLogger;
-use Laravel\Socialite\Facades\Socialite;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Laravel\Socialite\Facades\Socialite;
 
 class LoginController extends Controller
 {
@@ -25,17 +25,17 @@ class LoginController extends Controller
         return DB::transaction(function () use ($request) {
             $user = User::where('email', $request->email)->lockForUpdate()->first();
 
-            if (!$user || !Hash::check($request->password, $user->password)) {
+            if (! $user || ! Hash::check($request->password, $user->password)) {
                 return response()->json(['message' => 'Invalid credentials'], 401);
             }
 
-            if (!$user->active) {
+            if (! $user->active) {
                 return response()->json(['message' => 'User account is inactive'], 403);
             }
 
             // Enforce email verification prior to issuing tokens (prevents token use before verification)
             if (method_exists($user, 'hasVerifiedEmail')) {
-                if (!$user->hasVerifiedEmail()) {
+                if (! $user->hasVerifiedEmail()) {
                     return response()->json(['message' => 'Email not verified'], 403);
                 }
             } else {

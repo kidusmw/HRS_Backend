@@ -5,6 +5,8 @@ use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
 use App\Enums\RoomStatus;
 use App\Enums\UserRole;
+use App\Exceptions\Payments\ChapaRequestFailedException;
+use App\Exceptions\Payments\PaymentNotCompletedException;
 use App\Models\Hotel;
 use App\Models\Payment;
 use App\Models\Reservation;
@@ -43,6 +45,7 @@ afterEach(function () {
 function hrsRaceWalkin($test, string $worker): array
 {
     $actor = User::factory()->create(['hotel_id' => $test->hotel->id, 'role' => UserRole::RECEPTIONIST]);
+
     return ['kind' => 'walkin', 'barrier' => 'overlap', 'token' => $actor->createToken('test')->plainTextToken,
         'payload' => ['guestName' => "Guest $worker", 'guestEmail' => "race-$worker@example.test",
             'roomNumber' => $test->room->id, 'checkIn' => $test->start, 'checkOut' => $test->end, 'paymentMethod' => 'cash']];
@@ -56,6 +59,7 @@ function hrsRaceOnline($test, string $ref, string $barrier): array
         'currency' => 'ETB', 'status' => 'pending', 'expires_at' => now()->addHour()]);
     $payment = Payment::create(['reservation_intent_id' => $intent->id, 'amount' => 200, 'currency' => 'ETB',
         'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::INITIATED, 'transaction_reference' => $ref]);
+
     return [['kind' => 'webhook', 'barrier' => $barrier, 'ref' => $ref], $payment];
 }
 
@@ -93,6 +97,7 @@ function hrsRunRace($test, array $a, array $b): array
     }
     // Retain structured race diagnostics even on a passing schedule.
     fwrite(STDERR, 'RACE DIAGNOSTICS '.json_encode($results, JSON_THROW_ON_ERROR).PHP_EOL);
+
     return $results;
 }
 
@@ -118,6 +123,7 @@ function hrsRaceProviderCalls($test, string $operation): int
             $count += count(file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES));
         }
     }
+
     return $count;
 }
 
@@ -178,14 +184,13 @@ it('T03 never calls the external refund twice for the same payment', function ()
     $this->assertGreaterThanOrEqual(1, collect($results)->where('status', 200)->count());
     foreach ($results as $result) {
         if (isset($result['error'])) {
-            $this->assertSame(\App\Exceptions\Payments\PaymentNotCompletedException::class, $result['error'], json_encode($result));
+            $this->assertSame(PaymentNotCompletedException::class, $result['error'], json_encode($result));
             $this->assertSame('Payment must be completed before it can be refunded', $result['message']);
         } else {
             $this->assertSame(200, $result['status'], json_encode($result));
         }
     }
 });
-
 
 it('B07 recovers a committed capture across separate MySQL processes after inventory failure', function () {
     [$online, $payment] = hrsRaceOnline($this, 'physical-recovery', 'serial');
@@ -250,7 +255,6 @@ it('T05 serializes public verification and signed webhook delivery for the same 
         ->and(Payment::count())->toBe(1);
 });
 
-
 it('T04 retains a committed checkout claim when the process exits at provider I/O', function () {
     [$online, $fixturePayment] = hrsRaceOnline($this, 'checkout-crash-fixture', 'serial');
     $intentId = $fixturePayment->reservation_intent_id;
@@ -280,7 +284,7 @@ it('T04 retains a committed checkout claim when the process exits at provider I/
     $second = $run('b', false);
     $second->mustRun();
     $result = json_decode($second->getOutput(), true, 512, JSON_THROW_ON_ERROR);
-    expect($result['error'] ?? null)->toBe(\App\Exceptions\Payments\ChapaRequestFailedException::class)
+    expect($result['error'] ?? null)->toBe(ChapaRequestFailedException::class)
         ->and($result['message'] ?? null)->toBe('Existing checkout requires reconciliation')
         ->and(hrsRaceProviderCalls($this, 'initialize'))->toBe(1)
         ->and(Payment::sole()->id)->toBe($payment->id)
@@ -296,9 +300,9 @@ it('T04 permits only one provider initialization for concurrent distinct referen
 
     expect(hrsRaceProviderCalls($this, 'initialize'))->toBe(1)
         ->and(collect($results)->where('status', 200)->count())->toBe(1)
-        ->and(collect($results)->where('error', \App\Exceptions\Payments\ChapaRequestFailedException::class)->count())->toBe(1);
+        ->and(collect($results)->where('error', ChapaRequestFailedException::class)->count())->toBe(1);
     $winner = collect($results)->firstWhere('status', 200);
-    $loser = collect($results)->firstWhere('error', \App\Exceptions\Payments\ChapaRequestFailedException::class);
+    $loser = collect($results)->firstWhere('error', ChapaRequestFailedException::class);
     expect($winner['transaction_level'])->toBe(0)
         ->and($loser['message'])->toBe('Existing checkout requires reconciliation');
     $payment = Payment::sole();
@@ -308,7 +312,6 @@ it('T04 permits only one provider initialization for concurrent distinct referen
         ->and($payment->status)->toBe(PaymentTransactionStatus::INITIATED)
         ->and(Reservation::count())->toBe(0);
 });
-
 
 function hrsRefundFixture($test, bool $linked): Payment
 {
@@ -364,7 +367,7 @@ it('T03 preserves a committed refund claim after process termination at the POST
     $second = hrsRefundProcess($this, $payment, 'b', null);
     $second->mustRun();
     $result = json_decode($second->getOutput(), true, 512, JSON_THROW_ON_ERROR);
-    expect($result['error'] ?? null)->toBe(\App\Exceptions\Payments\PaymentNotCompletedException::class)
+    expect($result['error'] ?? null)->toBe(PaymentNotCompletedException::class)
         ->and(hrsRaceProviderCalls($this, 'refund'))->toBe(1)
         ->and(hrsRaceProviderCalls($this, 'refund-verify'))->toBe(0)
         ->and($payment->fresh()->meta['refund_claim'])->toBe($claim)
@@ -428,7 +431,6 @@ it('T03 T05 prevents webhook fulfillment during a committed refund claim on an u
         ->and($payment->fresh()->reservationIntent->status)->toBe('failed');
 });
 
-
 it('T03 T05 refunds the actual linked capture when fulfillment commits first', function () {
     $payment = hrsRefundFixture($this, false);
     $results = hrsRunRace($this,
@@ -452,7 +454,6 @@ it('T03 T05 refunds the actual linked capture when fulfillment commits first', f
         ->and($reservation->payment_status)->toBe(PaymentStatus::REFUNDED);
 });
 
-
 it('T21 serializes two distinct payment verifications for the same reservation aggregate', function () {
     $reservation = Reservation::factory()->create(['room_id' => $this->room->id, 'total_amount' => '100.00', 'payment_status' => PaymentStatus::PENDING]);
     foreach (['aggregate-race-a' => '33.33', 'aggregate-race-b' => '66.67'] as $ref => $amount) {
@@ -475,7 +476,6 @@ it('T21 serializes two distinct payment verifications for the same reservation a
         ->and($reservation->fresh()->capturedMinorUnits())->toBe(10000)
         ->and($reservation->fresh()->payment_status)->toBe(PaymentStatus::PAID);
 });
-
 
 it('B09 T05 conserves two distinct online captures when they compete for one room', function () {
     [$a, $paymentA] = hrsRaceOnline($this, 'online-competition-a', 'verify');

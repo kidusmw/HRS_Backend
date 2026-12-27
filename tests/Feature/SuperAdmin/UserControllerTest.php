@@ -1,13 +1,13 @@
 <?php
 
-use App\Models\User;
-use App\Models\Hotel;
 use App\Enums\UserRole;
+use App\Models\Hotel;
+use App\Models\User;
 use App\Notifications\ResetPasswordNotification;
-use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 
 uses(RefreshDatabase::class);
 
@@ -95,7 +95,7 @@ it('creates user with auto-generated password when generatePassword is true', fu
         ->postJson('/api/super_admin/users', $userData);
 
     $response->assertStatus(201);
-    
+
     $user = User::where('email', 'autopass@example.com')->first();
     expect($user)->not->toBeNull();
     expect(Hash::needsRehash($user->password))->toBeFalse();
@@ -139,7 +139,7 @@ it('activates a user', function () {
         ->patchJson("/api/super_admin/users/{$user->id}/activate");
 
     $response->assertStatus(200);
-    
+
     expect($user->fresh()->active)->toBeTrue();
 });
 
@@ -150,7 +150,7 @@ it('deactivates a user', function () {
         ->patchJson("/api/super_admin/users/{$user->id}/deactivate");
 
     $response->assertStatus(200);
-    
+
     expect($user->fresh()->active)->toBeFalse();
 });
 
@@ -165,7 +165,7 @@ it('initiates password recovery without returning credentials in the API', funct
     $response->assertStatus(200)
         ->assertJsonStructure(['message'])
         ->assertJsonMissingPath('password');
-    
+
     expect($user->fresh()->password)->not->toBe($oldHash);
     Notification::assertSentTo($user, ResetPasswordNotification::class,
         fn ($notification) => Password::tokenExists($user, $notification->token));

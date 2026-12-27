@@ -1,0 +1,198 @@
+name: Laravel Boost dependency qualification
+on:
+  push:
+    branches: [tooling/laravel-boost]
+  pull_request:
+    branches: [main]
+    paths:
+      - composer.json
+      - composer.lock
+      - .github/workflows/laravel-boost-tooling.yml
+permissions:
+  contents: read
+jobs:
+  qualification:
+    name: PHP ${{ matrix.php }} / ${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3']
+        mode: [dev, production]
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      APP_URL: http://localhost
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      MYSQL_ATTR_SSL_CA: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      MAIL_FROM_ADDRESS: ci@example.test
+      FILESYSTEM_DISK: local
+      MEDIA_DISK: public
+      CHAPA_SECRET_KEY: fake-ci-key
+      CHAPA_WEBHOOK_SECRET: fake-ci-secret
+      CHAPA_BASE_URL: https://gateway.example.test/v1
+      GOOGLE_CLIENT_ID: fake-ci-client
+      GOOGLE_CLIENT_SECRET: fake-ci-secret
+      GOOGLE_REDIRECT_URI: http://localhost/api/auth/google/callback
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
+          coverage: none
+          tools: composer:v2
+      - name: Prepare isolated application
+        run: |
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache
+          printf 'APP_ENV=testing\n' > .env
+          printf 'APP_ENV=testing\n' > .env.testing
+      - name: Validate committed manifest and lock
+        run: composer validate --strict --no-check-publish
+      - name: Install locked development dependencies
+        if: matrix.mode == 'dev'
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+          composer show laravel/boost
+      - name: Exercise local Boost MCP handshake
+        if: matrix.mode == 'dev'
+        env:
+          APP_ENV: local
+        run: |
+          php artisan boost:mcp --help
+          php artisan boost:install --help
+          python3 tests/Support/boost-mcp-smoke.py
+      - name: Build existing frontend assets and run baseline
+        if: matrix.mode == 'dev'
+        run: |
+          npm ci
+          npm run build
+          vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+      - name: Prove production install excludes Boost
+        if: matrix.mode == 'production'
+        run: |
+          composer install --no-dev --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs --no-dev
+          test ! -d vendor/laravel/boost
+          test ! -d vendor/laravel/mcp
+          APP_ENV=production php artisan list --raw > /tmp/hrs-production-artisan.txt
+          if grep -q '^boost:' /tmp/hrs-production-artisan.txt; then exit 1; fi
+  audit:
+    name: Locked dependency security audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+      - name: Compare inherited and candidate advisories
+        run: |
+          mkdir -p /tmp/hrs-main-audit
+          git fetch --no-tags --depth=1 origin 05a9927aaf93559cabe3ddb039ae349295ff74cb
+          git show FETCH_HEAD:composer.json > /tmp/hrs-main-audit/composer.json
+          git show FETCH_HEAD:composer.lock > /tmp/hrs-main-audit/composer.lock
+          set +e
+          composer --working-dir=/tmp/hrs-main-audit audit --locked --format=json > /tmp/hrs-main-audit/before.json
+          before_status=$?
+          composer audit --locked --format=json > /tmp/hrs-main-audit/after.json
+          after_status=$?
+          set -e
+          python3 - "$before_status" "$after_status" <<'PY'
+          import json, sys
+          from pathlib import Path
+          def advisory_ids(name):
+              data = json.loads(Path('/tmp/hrs-main-audit/'+name+'.json').read_text())
+              advisories = data.get('advisories', {})
+              if not isinstance(advisories, dict):
+                  assert not advisories
+                  return set()
+              return {(package, item['advisoryId']) for package, items in advisories.items() for item in items}
+          old, new = advisory_ids('before'), advisory_ids('after')
+          print('Audit exit statuses:', sys.argv[1:])
+          print('Original:', len(old), 'Candidate:', len(new))
+          print('New advisories:', sorted(new-old))
+          print('Removed advisories:', sorted(old-new))
+          print('Remaining advisories:', sorted(new & old))
+          assert not new-old, 'New advisories introduced'
+          PY
+      - name: Retain strict security audit
+        run: composer audit --locked --format=table
+  mysql-baseline:
+    name: MySQL 8 / PHP 8.3 baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-root
+          MYSQL_DATABASE: hrs_ci
+          MYSQL_USER: hrs_ci
+          MYSQL_PASSWORD: ci-only-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -pci-only-root"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      APP_URL: http://localhost
+      DB_CONNECTION: mysql
+      DB_DATABASE: hrs_ci
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_USERNAME: hrs_ci
+      DB_PASSWORD: ci-only-password
+      MYSQL_ATTR_SSL_CA: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      MAIL_FROM_ADDRESS: ci@example.test
+      FILESYSTEM_DISK: local
+      MEDIA_DISK: public
+      CHAPA_SECRET_KEY: fake-ci-key
+      CHAPA_WEBHOOK_SECRET: fake-ci-secret
+      CHAPA_BASE_URL: https://gateway.example.test/v1
+      GOOGLE_CLIENT_ID: fake-ci-client
+      GOOGLE_CLIENT_SECRET: fake-ci-secret
+      GOOGLE_REDIRECT_URI: http://localhost/api/auth/google/callback
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
+          coverage: none
+          tools: composer:v2
+      - name: Prepare isolated application
+        run: |
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache
+          printf 'APP_ENV=testing\n' > .env
+          printf 'APP_ENV=testing\n' > .env.testing
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Verify isolated MySQL target
+        run: |
+          php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); $cfg = config("database.connections.mysql"); if (config("database.default") !== "mysql" || $cfg["database"] !== "hrs_ci" || $cfg["host"] !== "127.0.0.1" || (string) $cfg["port"] !== "3306" || !empty($cfg["url"]) || !empty($cfg["unix_socket"])) exit(1); echo "Isolated MySQL target verified\n";'
+      - run: npm ci && npm run build
+      - run: vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations

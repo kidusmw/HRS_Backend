@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Middleware\EnsureCurrentWriteAuthority;
+use App\Http\Middleware\EnsureManagerHotel;
+use App\Http\Middleware\EnsureVerifiedAccount;
+use App\Http\Middleware\RoleMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use App\Http\Middleware\RoleMiddleware;
-use App\Http\Middleware\EnsureVerifiedAccount;
 use Illuminate\Http\Middleware\HandleCors;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -18,6 +20,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'account.verified' => EnsureVerifiedAccount::class,
+            'manager.hotel' => EnsureManagerHotel::class,
+            'write.authority' => EnsureCurrentWriteAuthority::class,
         ]);
 
         $middleware->append(HandleCors::class);
