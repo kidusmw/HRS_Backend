@@ -17,8 +17,10 @@ function hrsCalendarUrl($test, string $surface, string $kind): string
 {
     if ($surface === 'receptionist') {
         $test->actingAs($test->actor, 'sanctum');
+
         return "/api/receptionist/availability/$kind";
     }
+
     return "/api/customer/hotels/{$test->hotel->id}/availability/$kind";
 }
 

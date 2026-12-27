@@ -1,14 +1,17 @@
 <?php
 
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use App\Enums\UserRole;
+use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Testing\TestResponse;
+
 uses(RefreshDatabase::class);
 
-function register(array $overrides = []): \Illuminate\Testing\TestResponse {
+function register(array $overrides = []): TestResponse
+{
     $payload = array_merge([
         'name' => 'Test User',
         'email' => 'test@example.com',
@@ -46,8 +49,6 @@ it('customer_can_register_but_staff_cannot', function () {
     Notification::assertSentTo($user, VerifyEmail::class);
     $res2->assertJsonMissingPath('user.password');
 });
-
-
 
 it('rejects invalid registration without creating a user', function (array $overrides, string $field) {
     Notification::fake();

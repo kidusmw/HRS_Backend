@@ -8,6 +8,7 @@ use App\Http\Resources\AuditLogResource;
 use App\Models\AuditLog;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class LogController extends Controller
@@ -15,7 +16,7 @@ class LogController extends Controller
     /**
      * Get all audit logs for the admin's hotel
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * Returns a paginated list of audit logs for the hotel.
      * Supports filtering by user, action, and date range.
@@ -66,7 +67,7 @@ class LogController extends Controller
     /**
      * Get a specific audit log by ID
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * Returns a single audit log entry.
      * Validates that the log belongs to the admin's hotel.

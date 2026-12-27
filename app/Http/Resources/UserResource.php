@@ -3,9 +3,9 @@
 namespace App\Http\Resources;
 
 use App\Enums\UserRole;
+use App\Support\Media;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use App\Support\Media;
 
 class UserResource extends JsonResource
 {
@@ -45,4 +45,3 @@ class UserResource extends JsonResource
         ];
     }
 }
-

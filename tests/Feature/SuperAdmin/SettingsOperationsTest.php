@@ -5,6 +5,7 @@ use App\Models\Hotel;
 use App\Models\HotelSetting;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\Media;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -44,7 +45,7 @@ it('uploads a system logo and exposes its stored path through public branding', 
     $path = SystemSetting::getValue('system_logo_path');
     expect($path)->toBe('system-logos/system_logo.png');
     Storage::disk('public')->assertExists($path);
-    $this->getJson('/api/system/settings')->assertOk()->assertJsonPath('data.systemLogoUrl', App\Support\Media::url($path));
+    $this->getJson('/api/system/settings')->assertOk()->assertJsonPath('data.systemLogoUrl', Media::url($path));
 });
 
 it('reads and writes selected hotel timezone without changing another hotel', function () {

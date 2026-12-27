@@ -1,8 +1,8 @@
 <?php
 
-use App\Models\User;
-use App\Models\Hotel;
 use App\Enums\UserRole;
+use App\Models\Hotel;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -86,7 +86,7 @@ it('deletes a hotel', function () {
         ->deleteJson("/api/super_admin/hotels/{$hotel->id}");
 
     $response->assertStatus(200);
-    
+
     expect(Hotel::find($hotel->id))->toBeNull();
 });
 

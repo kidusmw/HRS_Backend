@@ -20,7 +20,7 @@ class ActivityController extends Controller
 
         if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -152,20 +152,13 @@ class ActivityController extends Controller
         $reservationRef = $reservationId ? "Booking #{$reservationId}" : 'Reservation';
 
         return match (true) {
-            str_contains($action, 'walk-in') || str_contains($action, 'walk_in') || (str_contains($action, 'created') && isset($meta['is_walk_in'])) =>
-                "Created walk-in {$reservationRef}",
-            str_contains($action, 'check_in') || str_contains($action, 'check-in') =>
-                "Checked in {$reservationRef}",
-            str_contains($action, 'check_out') || str_contains($action, 'check-out') =>
-                "Checked out {$reservationRef}",
-            str_contains($action, 'confirm') =>
-                "Confirmed {$reservationRef}",
-            str_contains($action, 'cancel') =>
-                "Cancelled {$reservationRef}",
-            str_contains($action, 'room') && str_contains($action, 'status') =>
-                "Updated room status".($meta['room_id'] ? " (Room #{$meta['room_id']})" : ''),
-            str_contains($action, 'created') && str_contains($action, 'reservation') =>
-                "Created {$reservationRef}",
+            str_contains($action, 'walk-in') || str_contains($action, 'walk_in') || (str_contains($action, 'created') && isset($meta['is_walk_in'])) => "Created walk-in {$reservationRef}",
+            str_contains($action, 'check_in') || str_contains($action, 'check-in') => "Checked in {$reservationRef}",
+            str_contains($action, 'check_out') || str_contains($action, 'check-out') => "Checked out {$reservationRef}",
+            str_contains($action, 'confirm') => "Confirmed {$reservationRef}",
+            str_contains($action, 'cancel') => "Cancelled {$reservationRef}",
+            str_contains($action, 'room') && str_contains($action, 'status') => 'Updated room status'.($meta['room_id'] ? " (Room #{$meta['room_id']})" : ''),
+            str_contains($action, 'created') && str_contains($action, 'reservation') => "Created {$reservationRef}",
             default => ucfirst(str_replace(['_', '.'], ' ', $action)),
         };
     }

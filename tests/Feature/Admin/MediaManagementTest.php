@@ -6,6 +6,7 @@ use App\Models\HotelImage;
 use App\Models\Room;
 use App\Models\RoomImage;
 use App\Models\User;
+use App\Support\Media;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -87,5 +88,5 @@ it('uploads and reads the local hotel logo without changing another hotel', func
     expect($path)->not->toBeNull()->and($this->foreign->fresh()->logo_path)->toBe('synthetic/foreign-logo.png');
     Storage::disk('public')->assertExists($path);
     $this->getJson('/api/admin/hotel-logo')->assertOk()->assertJsonPath('data.hotelId', $this->hotel->id)
-        ->assertJsonPath('data.logoUrl', App\Support\Media::url($path));
+        ->assertJsonPath('data.logoUrl', Media::url($path));
 });

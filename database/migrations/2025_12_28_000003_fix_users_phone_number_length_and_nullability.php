@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        if (!Schema::hasTable('users') || !Schema::hasColumn('users', 'phone_number')) {
+        if (! Schema::hasTable('users') || ! Schema::hasColumn('users', 'phone_number')) {
             return;
         }
 
@@ -27,7 +27,7 @@ return new class extends Migration
             ? 'LENGTH(phone_number)'
             : 'CHAR_LENGTH(phone_number)';
         $tooLongCount = DB::table('users')
-            ->whereRaw($lengthExpression . ' > 20')
+            ->whereRaw($lengthExpression.' > 20')
             ->count();
 
         if ($tooLongCount > 0) {
@@ -38,17 +38,20 @@ return new class extends Migration
 
         if ($driver === 'mysql' || $driver === 'mariadb') {
             DB::statement('ALTER TABLE `users` MODIFY `phone_number` VARCHAR(20) NOT NULL');
+
             return;
         }
 
         if ($driver === 'pgsql') {
             DB::statement('ALTER TABLE users ALTER COLUMN phone_number TYPE VARCHAR(20)');
             DB::statement('ALTER TABLE users ALTER COLUMN phone_number SET NOT NULL');
+
             return;
         }
 
         if ($driver === 'sqlsrv') {
             DB::statement('ALTER TABLE users ALTER COLUMN phone_number VARCHAR(20) NOT NULL');
+
             return;
         }
 
@@ -58,7 +61,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (!Schema::hasTable('users') || !Schema::hasColumn('users', 'phone_number')) {
+        if (! Schema::hasTable('users') || ! Schema::hasColumn('users', 'phone_number')) {
             return;
         }
 
@@ -66,20 +69,21 @@ return new class extends Migration
 
         if ($driver === 'mysql' || $driver === 'mariadb') {
             DB::statement('ALTER TABLE `users` MODIFY `phone_number` VARCHAR(255) NULL');
+
             return;
         }
 
         if ($driver === 'pgsql') {
             DB::statement('ALTER TABLE users ALTER COLUMN phone_number TYPE VARCHAR(255)');
             DB::statement('ALTER TABLE users ALTER COLUMN phone_number DROP NOT NULL');
+
             return;
         }
 
         if ($driver === 'sqlsrv') {
             DB::statement('ALTER TABLE users ALTER COLUMN phone_number VARCHAR(255) NULL');
+
             return;
         }
     }
 };
-
-

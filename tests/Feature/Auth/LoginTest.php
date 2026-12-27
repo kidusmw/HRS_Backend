@@ -1,16 +1,17 @@
 <?php
 
-use App\Models\User;
 use App\Enums\UserRole;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\PersonalAccessToken;
 
 uses(RefreshDatabase::class);
 
-function makeUser(string $email, UserRole $role, array $overrides = []): User {
+function makeUser(string $email, UserRole $role, array $overrides = []): User
+{
     return User::factory()->create(array_merge([
-        'name' => ucfirst($role->name) . ' User',
+        'name' => ucfirst($role->name).' User',
         'email' => $email,
         'password' => Hash::make('password123'),
         'role' => $role,
@@ -20,20 +21,20 @@ function makeUser(string $email, UserRole $role, array $overrides = []): User {
 }
 
 it('permits login for each active verified role', function (UserRole $role) {
-        $email = strtolower($role->name) . '@example.com';
-        $user = makeUser($email, $role);
+    $email = strtolower($role->name).'@example.com';
+    $user = makeUser($email, $role);
 
-        $res = $this->postJson('/api/login', [
-            'email' => $email,
-            'password' => 'password123',
-        ]);
+    $res = $this->postJson('/api/login', [
+        'email' => $email,
+        'password' => 'password123',
+    ]);
 
-        $res->assertOk();
-        $res->assertJsonPath('message', 'Login successful');
-        $res->assertJsonStructure(['access_token', 'token_type', 'user'])
-            ->assertJsonPath('user.id', $user->id)
-            ->assertJsonMissingPath('user.password');
-        expect(PersonalAccessToken::findToken($res->json('access_token'))->tokenable_id)->toBe($user->id);
+    $res->assertOk();
+    $res->assertJsonPath('message', 'Login successful');
+    $res->assertJsonStructure(['access_token', 'token_type', 'user'])
+        ->assertJsonPath('user.id', $user->id)
+        ->assertJsonMissingPath('user.password');
+    expect(PersonalAccessToken::findToken($res->json('access_token'))->tokenable_id)->toBe($user->id);
 })->with(UserRole::cases());
 
 it('inactive_user_cannot_login', function () {
@@ -59,8 +60,6 @@ it('unverified_user_cannot_login', function () {
     $res->assertForbidden();
     $res->assertJsonPath('message', 'Email not verified');
 });
-
-
 
 it('rejects incorrect credentials without issuing a token', function () {
     $user = makeUser('wrong@example.com', UserRole::CLIENT);
