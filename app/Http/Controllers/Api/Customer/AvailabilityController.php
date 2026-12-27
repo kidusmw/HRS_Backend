@@ -2,14 +2,14 @@
 
 namespace App\Http\Controllers\Api\Customer;
 
+use App\Enums\RoomStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Hotel;
-use App\Models\Room;
 use App\Models\Reservation;
-use App\Enums\RoomStatus;
+use App\Models\Room;
+use App\Support\BookingInventory;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class AvailabilityController extends Controller
 {
@@ -18,29 +18,29 @@ class AvailabilityController extends Controller
      */
     public function show(Request $request, int $hotelId)
     {
-        $hotel = Hotel::findOrFail($hotelId);
+        Hotel::findOrFail($hotelId);
 
         $startDate = $request->input('start');
         $endDate = $request->input('end');
 
-        if (!$startDate || !$endDate) {
+        if (! $startDate || !$endDate) {
             return response()->json([
-                'message' => 'start and end date parameters are required (YYYY-MM-DD format)'
+                'message' => 'start and end date parameters are required (YYYY-MM-DD format)',
             ], 400);
         }
 
         try {
-            $start = Carbon::parse($startDate);
-            $end = Carbon::parse($endDate);
+            $start = Carbon::parse($startDate)->startOfDay();
+            $end = Carbon::parse($endDate)->startOfDay();
         } catch (\Exception $e) {
             return response()->json([
-                'message' => 'Invalid date format. Use YYYY-MM-DD'
+                'message' => 'Invalid date format. Use YYYY-MM-DD',
             ], 400);
         }
 
-        if ($start->gt($end)) {
+        if ($start->gte($end)) {
             return response()->json([
-                'message' => 'Start date must be before or equal to end date'
+                'message' => 'End date must be after start date',
             ], 400);
         }
 
@@ -54,25 +54,11 @@ class AvailabilityController extends Controller
         $reservations = Reservation::whereHas('room', function ($q) use ($hotelId) {
             $q->where('hotel_id', $hotelId);
         })
-        ->whereIn('status', ['pending', 'confirmed', 'checked_in'])
-        ->where(function ($q) use ($start, $end) {
-            // Reservations that overlap with the date range (inclusive overlap)
-            $q->where(function ($sub) use ($start, $end) {
-                // Reservation starts within range
-                $sub->whereBetween('check_in', [$start->toDateString(), $end->toDateString()]);
-            })
-            ->orWhere(function ($sub) use ($start, $end) {
-                // Reservation ends within range
-                $sub->whereBetween('check_out', [$start->toDateString(), $end->toDateString()]);
-            })
-            ->orWhere(function ($sub) use ($start, $end) {
-                // Reservation completely contains the range
-                $sub->where('check_in', '<=', $start->toDateString())
-                    ->where('check_out', '>=', $end->toDateString());
-            });
-        })
-        ->get()
-        ->groupBy('room_id');
+            ->whereIn('status', BookingInventory::ACTIVE_STATUSES)
+            ->whereDate('check_in', '<=', $end->toDateString())
+            ->whereDate('check_out', '>=', $start->toDateString())
+            ->get()
+            ->groupBy('room_id');
 
         // Build availability by room type for the entire date range
         $availabilityByType = [];
@@ -87,24 +73,7 @@ class AvailabilityController extends Controller
                     continue;
                 }
 
-                // Check if this room is blocked for the entire date range
-                $isBlocked = false;
-                
-                if (isset($reservations[$room->id])) {
-                    foreach ($reservations[$room->id] as $reservation) {
-                        $checkIn = Carbon::parse($reservation->check_in);
-                        $checkOut = Carbon::parse($reservation->check_out);
-                        
-                        // Check if reservation overlaps with the date range (inclusive)
-                        // A room is blocked if any day in the range overlaps with the reservation
-                        if (!($checkOut->lt($start) || $checkIn->gt($end))) {
-                            $isBlocked = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (!$isBlocked) {
+                if (! isset($reservations[$room->id])) {
                     $availableCount++;
                     if ($minPrice === null || $room->price < $minPrice) {
                         $minPrice = (float) $room->price;

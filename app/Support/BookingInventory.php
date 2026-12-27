@@ -24,16 +24,21 @@ final class BookingInventory
             ->exists();
     }
 
+    public static function hasCheckedInGuest(int $roomId, ?int $exceptReservationId = null): bool
+    {
+        return Reservation::query()
+            ->where('room_id', $roomId)
+            ->where('status', 'checked_in')
+            ->when($exceptReservationId !== null, fn ($query) => $query->where('id', '!=', $exceptReservationId))
+            ->exists();
+    }
+
     public static function canCheckIn(Reservation $reservation): bool
     {
         $room = $reservation->room;
 
         return $room !== null
             && ! in_array($room->status, [RoomStatus::MAINTENANCE, RoomStatus::UNAVAILABLE], true)
-            && ! Reservation::query()
-                ->where('room_id', $room->id)
-                ->where('id', '!=', $reservation->id)
-                ->where('status', 'checked_in')
-                ->exists();
+            && ! self::hasCheckedInGuest($room->id, $reservation->id);
     }
 }

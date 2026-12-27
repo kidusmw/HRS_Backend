@@ -69,7 +69,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | POST | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
-| POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP04OverrideRollbackTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP04OverrideRollbackTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Receptionist/CP04InventorySafetyTest.php |
 | GET | `/api/manager/alerts` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/bookings` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/reports` | Feature/Reports/HotelReportTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
@@ -87,7 +87,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | POST | `/api/receptionist/reservations` | Feature/Receptionist/WalkInTest.php; Feature/Receptionist/WalkInAccountIntegrityTest.php (promoted account regressions); Feature/Receptionist/CP04WalkInRollbackTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Concurrency/InventoryAndPaymentRaceTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/confirm` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/cancel` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php |
-| PATCH | `/api/receptionist/reservations/{id}/check-in` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php |
+| PATCH | `/api/receptionist/reservations/{id}/check-in` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Feature/Receptionist/CP04InventorySafetyTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/check-out` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php |
 | GET | `/api/receptionist/reports` | Feature/Reports/HotelReportTest.php |
 | GET | `/api/super_admin/dashboard/metrics` | Feature/SuperAdmin/DashboardTest.php |

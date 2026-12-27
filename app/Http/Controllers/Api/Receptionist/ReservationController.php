@@ -651,16 +651,11 @@ class ReservationController extends Controller
             if ($room) {
                 $oldRoomStatus = $room->status?->value ?? 'available';
 
-                // Check if room has other active reservations
-                $hasOtherActiveReservations = Reservation::where('room_id', $room->id)
-                    ->where('id', '!=', $reservation->id)
-                    ->whereIn('status', ['confirmed', 'checked_in'])
-                    ->where('check_out', '>=', now())
-                    ->exists();
+                // Future bookings do not constitute physical occupancy.
+                $hasOtherCheckedInGuests = BookingInventory::hasCheckedInGuest($room->id, $reservation->id);
 
-                // If there are other active reservations, keep room as occupied
-                // Otherwise, set to maintenance (staff will mark it available after cleaning)
-                $room->status = $hasOtherActiveReservations
+                // Keep occupancy for an actual remaining guest; otherwise require cleaning.
+                $room->status = $hasOtherCheckedInGuests
                     ? RoomStatus::OCCUPIED
                     : RoomStatus::MAINTENANCE;
                 $room->save();
@@ -671,7 +666,7 @@ class ReservationController extends Controller
                     'room_id' => $room->id,
                     'old_room_status' => $oldRoomStatus,
                     'new_room_status' => $room->status->value,
-                    'has_other_active_reservations' => $hasOtherActiveReservations,
+                    'has_other_checked_in_guests' => $hasOtherCheckedInGuests,
                 ]);
             }
 
