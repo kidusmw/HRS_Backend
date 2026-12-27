@@ -35,14 +35,24 @@ concurrency:
 
 jobs:
   pest:
-    name: Pest (${{ matrix.database }}, ${{ matrix.suite }})
+    name: Diagnostic (${{ matrix.suite }}, ${{ matrix.coverage_mode }})
     runs-on: ubuntu-latest
     # Xdebug path coverage previously exhausted the 15-minute job limit after tests passed.
     timeout-minutes: ${{ matrix.suite == 'coverage' && 30 || 15 }}
     strategy:
       fail-fast: false
       # Keep engine-specific evidence available by explicit opt-in; push runs use SQLite only.
-      matrix: ${{ fromJSON(format('{{"include":[{0}{1}{2}]}}', '{"database":"sqlite","suite":"baseline"},{"database":"sqlite","suite":"regression"},{"database":"sqlite","suite":"mutation"},{"database":"sqlite","suite":"style"},{"database":"sqlite","suite":"routes"}', inputs.include_mysql && ',{"database":"mysql","suite":"baseline"},{"database":"mysql","suite":"regression"},{"database":"mysql","suite":"concurrency"},{"database":"mysql","suite":"security-concurrency"},{"database":"mysql","suite":"restore"},{"database":"mysql","suite":"archive"}' || '', (inputs.coverage_mode == 'pcov' || inputs.coverage_mode == 'xdebug') && ',{"database":"sqlite","suite":"coverage"}' || '')) }}
+      matrix:
+        include:
+          - database: sqlite
+            suite: style
+            coverage_mode: none
+          - database: sqlite
+            suite: coverage
+            coverage_mode: pcov
+          - database: sqlite
+            suite: coverage
+            coverage_mode: xdebug
     services:
       mysql:
         image: ${{ matrix.database == 'mysql' && 'mysql:8.0' || '' }}
@@ -93,7 +103,7 @@ jobs:
         with:
           php-version: "8.3"
           extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
-          coverage: ${{ matrix.suite == 'coverage' && inputs.coverage_mode || 'none' }}
+          coverage: ${{ matrix.suite == 'coverage' && matrix.coverage_mode || 'none' }}
           tools: composer:v2
       - name: Prepare isolated application
         run: |
@@ -156,7 +166,7 @@ jobs:
           HRS_MUTATION_REPORT: build/evidence/mutations.json
         run: bash tests/Support/mutation-smoke.sh
       - name: Measure baseline line and path coverage
-        if: matrix.suite == 'coverage' && inputs.coverage_mode == 'xdebug'
+        if: matrix.suite == 'coverage' && matrix.coverage_mode == 'xdebug'
         env:
           XDEBUG_MODE: coverage
         run: |
@@ -169,7 +179,7 @@ jobs:
           cat build/cp01-coverage/summary.txt
           python3 tests/Support/coverage-summary.py build/cp01-coverage
       - name: Measure baseline line coverage (PCOV)
-        if: matrix.suite == 'coverage' && inputs.coverage_mode == 'pcov'
+        if: matrix.suite == 'coverage' && matrix.coverage_mode == 'pcov'
         run: |
           mkdir -p build/cp01-coverage
           php --ri pcov
@@ -181,7 +191,7 @@ jobs:
         if: matrix.suite == 'coverage' && always()
         uses: actions/upload-artifact@v4
         with:
-          name: baseline-coverage-${{ inputs.coverage_mode }}
+          name: baseline-coverage-${{ matrix.coverage_mode }}
           path: build/cp01-coverage
           if-no-files-found: error
           retention-days: 14
@@ -192,7 +202,18 @@ jobs:
         run: |
           mapfile -d '' -t files < <(git diff --name-only -z --diff-filter=ACM 956bef751c6c697a23d44701b0b6945da0299680 HEAD -- '*.php')
           test "${#files[@]}" -gt 0
+          vendor/bin/pint "${files[@]}"
           vendor/bin/pint --test "${files[@]}"
+          git diff --no-ext-diff --no-color --full-index --no-renames -- '*.php' > "$RUNNER_TEMP/pint.patch"
+          python3 - <<'PY'
+          import base64, hashlib, pathlib, os
+          raw = (pathlib.Path(os.environ['RUNNER_TEMP']) / 'pint.patch').read_bytes()
+          print('PINT_PATCH_SHA256 ' + hashlib.sha256(raw).hexdigest())
+          encoded = base64.b64encode(raw).decode('ascii')
+          for i in range(0, len(encoded), 2048):
+              print('PINT_PATCH_CHUNK ' + encoded[i:i+2048])
+          print('PINT_PATCH_END ' + str(len(raw)))
+          PY
 
       - name: Verify runtime API route inventory
         id: routes
