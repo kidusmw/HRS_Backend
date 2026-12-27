@@ -6,7 +6,7 @@ from pathlib import Path
 
 doc = Path("docs/stabilization/API-ROUTE-INVENTORY.md").read_text()
 declared = set(re.findall(r"^\| (GET|POST|PUT|PATCH|DELETE) \| \x60(/api/[^ \x60]+)\x60 \|", doc, re.M))
-assert len(declared) == 112, len(declared)
+assert len(declared) == 113, len(declared)
 routes = json.loads(Path(sys.argv[1]).read_text())
 actual = {(method, "/" + row["uri"].lstrip("/")) for row in routes
           for method in row["method"].split("|") if method != "HEAD"

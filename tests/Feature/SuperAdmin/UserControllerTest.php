@@ -1,12 +1,13 @@
 <?php
 
-use App\Models\User;
-use App\Models\Hotel;
 use App\Enums\UserRole;
-use App\Notifications\PasswordResetByAdminNotification;
-use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Hash;
+use App\Models\Hotel;
+use App\Models\User;
+use App\Notifications\ResetPasswordNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 
 uses(RefreshDatabase::class);
 
@@ -94,7 +95,7 @@ it('creates user with auto-generated password when generatePassword is true', fu
         ->postJson('/api/super_admin/users', $userData);
 
     $response->assertStatus(201);
-    
+
     $user = User::where('email', 'autopass@example.com')->first();
     expect($user)->not->toBeNull();
     expect(Hash::needsRehash($user->password))->toBeFalse();
@@ -138,7 +139,7 @@ it('activates a user', function () {
         ->patchJson("/api/super_admin/users/{$user->id}/activate");
 
     $response->assertStatus(200);
-    
+
     expect($user->fresh()->active)->toBeTrue();
 });
 
@@ -149,11 +150,11 @@ it('deactivates a user', function () {
         ->patchJson("/api/super_admin/users/{$user->id}/deactivate");
 
     $response->assertStatus(200);
-    
+
     expect($user->fresh()->active)->toBeFalse();
 });
 
-it('resets a user password without returning the new password in the API', function () {
+it('initiates password recovery without returning credentials in the API', function () {
     Notification::fake();
     $user = User::factory()->create();
     $oldHash = $user->password;
@@ -164,10 +165,10 @@ it('resets a user password without returning the new password in the API', funct
     $response->assertStatus(200)
         ->assertJsonStructure(['message'])
         ->assertJsonMissingPath('password');
-    
+
     expect($user->fresh()->password)->not->toBe($oldHash);
-    Notification::assertSentTo($user, PasswordResetByAdminNotification::class,
-        fn ($notification) => Hash::check($notification->newPassword, $user->fresh()->password));
+    Notification::assertSentTo($user, ResetPasswordNotification::class,
+        fn ($notification) => Password::tokenExists($user, $notification->token));
 });
 
 it('requires authentication to access users', function () {

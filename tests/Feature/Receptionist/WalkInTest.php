@@ -38,8 +38,10 @@ it('records a confirmed walk-in and a corresponding payment', function (string $
 
 it('rejects an overlapping walk-in without recording payment or guest', function () {
     Reservation::factory()->create(['room_id' => $this->room->id, 'status' => 'confirmed', 'check_in' => '2026-01-11', 'check_out' => '2026-01-13']);
+    $beforeUsers = User::count();
     $this->postJson('/api/receptionist/reservations', $this->payload)->assertUnprocessable();
-    expect(Reservation::count())->toBe(1)->and(Payment::count())->toBe(0);
+    expect(Reservation::count())->toBe(1)->and(Payment::count())->toBe(0)
+        ->and(User::count())->toBe($beforeUsers);
     $this->assertDatabaseMissing('users', ['email' => $this->payload['guestEmail']]);
 });
 

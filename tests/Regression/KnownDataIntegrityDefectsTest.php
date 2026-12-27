@@ -29,7 +29,8 @@ it('B09 leaves no orphan paid reservation when walk-in payment persistence fails
     $actor = User::factory()->create(['role' => UserRole::RECEPTIONIST, 'hotel_id' => $hotel->id]);
     $room = Room::factory()->create(['hotel_id' => $hotel->id, 'status' => RoomStatus::AVAILABLE, 'price' => 100]);
     $guest = $existingGuest ? User::factory()->create(['email' => 'failure@example.test', 'name' => 'Original Guest', 'phone_number' => '+251911000071']) : null;
-    $original = $guest?->getRawOriginal();
+    $original = $guest?->fresh()->getRawOriginal();
+    $beforeUsers = User::count();
     $injected = 0;
     Payment::creating(function () use (&$injected) {
         $injected++;
@@ -42,6 +43,7 @@ it('B09 leaves no orphan paid reservation when walk-in payment persistence fails
     expect($injected)->toBe(1);
     $response->assertServerError();
     $actual = ['reservations' => Reservation::count(), 'payments' => Payment::count(),
-        'guest' => User::where('email', 'failure@example.test')->first()?->getRawOriginal()];
-    expect($actual)->toBe(['reservations' => 0, 'payments' => 0, 'guest' => $original]);
+        'guest' => User::where('email', 'failure@example.test')->first()?->getRawOriginal(),
+        'users' => User::count()];
+    expect($actual)->toBe(['reservations' => 0, 'payments' => 0, 'guest' => $original, 'users' => $beforeUsers]);
 })->with(['new guest' => [false], 'existing guest' => [true]]);

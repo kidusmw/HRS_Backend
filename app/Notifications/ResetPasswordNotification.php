@@ -9,7 +9,7 @@ class ResetPasswordNotification extends BaseResetPasswordNotification
 {
     /**
      * Build the mail representation of the notification.
-     * 
+     *
      * Security: This notification does not log or expose reset tokens
      * to prevent information leakage.
      */
@@ -28,14 +28,14 @@ class ResetPasswordNotification extends BaseResetPasswordNotification
 
     /**
      * Get the reset URL for the given notifiable.
-     * 
+     *
      * Security: The URL is generated securely and tokens are not logged.
      */
     protected function resetUrl($notifiable)
     {
-        $frontend = rtrim(env('FRONTEND_BASE_URL', 'http://localhost:5173'), '/');
-        
-        return $frontend . '/reset-password?' . http_build_query([
+        $frontend = rtrim(config('app.frontend_base_url'), '/');
+
+        return $frontend.'/reset-password?'.http_build_query([
             'token' => $this->token,
             'email' => $notifiable->getEmailForPasswordReset(),
         ]);

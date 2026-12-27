@@ -8,7 +8,6 @@ use App\Enums\RoomStatus;
 use App\Exceptions\Payments\ChapaRequestFailedException;
 use App\Models\Hotel;
 use App\Models\Payment;
-use App\Models\Reservation;
 use App\Models\ReservationIntent;
 use App\Models\Room;
 use App\Models\User;
@@ -59,6 +58,7 @@ it('creates an owned intent and correlated payment through the checkout API', fu
     Http::assertSent(function ($request) use ($ref) {
         $url = parse_url($request['return_url']);
         parse_str($url['query'], $params);
+
         return $request->method() === 'POST' && $request['tx_ref'] === $ref
             && (float) $request['amount'] === 376.5 && $request['currency'] === 'ETB'
             && $request['email'] === $this->owner->email && $request['first_name'] === 'Synthetic'

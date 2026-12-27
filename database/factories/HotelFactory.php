@@ -2,10 +2,11 @@
 
 namespace Database\Factories;
 
+use App\Models\Hotel;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\Hotel>
+ * @extends Factory<Hotel>
  */
 class HotelFactory extends Factory
 {
@@ -17,12 +18,12 @@ class HotelFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->company() . ' Hotel',
+            'name' => fake()->company().' Hotel',
             'city' => fake()->city(),
             'country' => fake()->country(),
             // Generate an E.164-like phone number: +{country}{nsn}
             // e.g. +2519XXXXXXXX
-            'phone' => '+2519' . fake()->unique()->numberBetween(10000000, 99999999),
+            'phone' => '+2519'.fake()->unique()->numberBetween(10000000, 99999999),
             'email' => fake()->unique()->safeEmail(),
             'description' => fake()->paragraph(),
             'timezone' => fake()->timezone(),

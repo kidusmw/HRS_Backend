@@ -39,6 +39,11 @@ class AuditLogger
      */
     public static function logUserUpdated(User $user, array $changes, ?User $updatedBy = null): void
     {
+        // Keep only the non-credential fields accepted by the user update request.
+        $changes = array_intersect_key($changes, array_flip([
+            'name', 'email', 'role', 'hotel_id', 'phone_number', 'active',
+        ]));
+
         static::log('user.updated', $updatedBy ?? auth()->user(), $user->hotel_id, [
             'user_id' => $user->id,
             'changes' => $changes,
@@ -88,4 +93,3 @@ class AuditLogger
         ]);
     }
 }
-

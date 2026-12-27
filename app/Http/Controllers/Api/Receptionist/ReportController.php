@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Api\Receptionist;
 
+use App\Enums\RoomStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\Room;
-use App\Enums\RoomStatus;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -32,6 +32,7 @@ class ReportController extends Controller
                 'receptionist_id' => $receptionist->id,
                 'receptionist_email' => $receptionist->email,
             ]);
+
             return response()->json([
                 'arrivals' => ['total' => 0, 'list' => []],
                 'departures' => ['total' => 0, 'list' => []],
@@ -92,8 +93,8 @@ class ReportController extends Controller
         $availableRooms = Room::where('hotel_id', $hotelId)
             ->where('status', RoomStatus::AVAILABLE)
             ->count();
-        $occupancyRate = $totalRooms > 0 
-            ? round(($occupiedRooms / $totalRooms) * 100, 1) 
+        $occupancyRate = $totalRooms > 0
+            ? round(($occupiedRooms / $totalRooms) * 100, 1)
             : 0;
 
         // Transform arrivals (includes walk-in bookings)
@@ -172,6 +173,7 @@ class ReportController extends Controller
     private function resolveRange(string $range): array
     {
         $today = Carbon::today();
+
         return match ($range) {
             'today' => [$today, $today],
             'yesterday' => [$today->copy()->subDay(), $today->copy()->subDay()],
@@ -181,4 +183,3 @@ class ReportController extends Controller
         };
     }
 }
-
