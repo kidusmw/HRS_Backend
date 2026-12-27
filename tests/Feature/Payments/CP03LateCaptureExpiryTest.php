@@ -9,6 +9,7 @@ use App\Models\Reservation;
 use App\Models\ReservationIntent;
 use App\Models\Room;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -116,7 +117,7 @@ it('T19 rechecks the deadline after inventory selection crosses the boundary', f
     expect($this->payment->fresh()->meta['fulfillment_state'])->toBe('pending');
     // Simulate time passing while the allocator queries inventory. This is
     // a deterministic clock interleaving, not a physical lock-wait test.
-    \Illuminate\Support\Facades\DB::listen(function ($query) {
+    DB::listen(function ($query) {
         $sql = strtolower($query->sql);
         if (str_contains($sql, 'select exists') && str_contains($sql, 'reservations')
             && str_contains($sql, 'room_id') && str_contains($sql, 'check_in') && str_contains($sql, 'check_out')) {

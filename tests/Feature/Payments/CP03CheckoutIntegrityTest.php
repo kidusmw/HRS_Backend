@@ -4,6 +4,7 @@ use App\Actions\Payments\Chapa\InitiatePaymentForIntentAction;
 use App\DTO\Payments\Chapa\CreatePaymentForIntentDto;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentTransactionStatus;
+use App\Exceptions\Payments\ChapaRequestFailedException;
 use App\Models\Hotel;
 use App\Models\Payment;
 use App\Models\ReservationIntent;
@@ -93,7 +94,7 @@ it('T04 keeps checkout correlation after an ambiguous provider timeout and refus
     $action = app(InitiatePaymentForIntentAction::class);
     $dto = cp03CheckoutDto($this->intent);
 
-    expect(fn () => $action->execute($dto))->toThrow(\App\Exceptions\Payments\ChapaRequestFailedException::class);
+    expect(fn () => $action->execute($dto))->toThrow(ChapaRequestFailedException::class);
     Http::assertSentCount(1);
     $payment = Payment::where('transaction_reference', 'cp03-init')->first();
     expect($payment)->not->toBeNull();
@@ -142,7 +143,7 @@ it('T04 completes initialization outside the local correlation transaction and r
 it('T04 refuses a second distinct reference on an intent with an unresolved initialization', function () {
     Http::fake(['https://gateway.example.test/v1/transaction/initialize' => Http::failedConnection()]);
     $action = app(InitiatePaymentForIntentAction::class);
-    expect(fn () => $action->execute(cp03CheckoutDto($this->intent)))->toThrow(\App\Exceptions\Payments\ChapaRequestFailedException::class);
+    expect(fn () => $action->execute(cp03CheckoutDto($this->intent)))->toThrow(ChapaRequestFailedException::class);
     Http::assertSentCount(1);
     expect(fn () => $action->execute(cp03CheckoutDto($this->intent, reference: 'cp03-other')))->toThrow(Exception::class);
     Http::assertSentCount(1);

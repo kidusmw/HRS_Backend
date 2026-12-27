@@ -6,6 +6,7 @@ use App\Actions\Payments\Chapa\InitiatePaymentForIntentAction;
 use App\Actions\Payments\Chapa\RefundChapaPaymentAction;
 use App\DTO\Payments\Chapa\CreatePaymentForIntentDto;
 use App\DTO\Payments\Chapa\RefundChapaPaymentRequestDto;
+use App\Models\Payment;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
@@ -112,7 +113,7 @@ Http::fake([
         if (($input['refund_crash'] ?? null) === 'verify') {
             exit(75);
         }
-        $claim = \App\Models\Payment::findOrFail($input['payment'])->meta['refund_claim'];
+        $claim = Payment::findOrFail($input['payment'])->meta['refund_claim'];
 
         return Http::response(['status' => 'success', 'data' => ['ref_id' => 'duplicate-refund-id',
             'payment_reference' => 'provider-duplicate-refund', 'merchant_reference' => $claim['merchant_reference'],

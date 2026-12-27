@@ -6,8 +6,11 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
 use App\Exceptions\Payments\ChapaRequestFailedException;
+use App\Exceptions\Payments\PaymentNotCompletedException;
 use App\Models\Payment;
 use App\Models\Reservation;
+use App\Models\User;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -56,7 +59,7 @@ function cp03TryRefund(RefundChapaPaymentRequestDto $dto): void
 {
     try {
         app(RefundChapaPaymentAction::class)->execute($dto);
-    } catch (ChapaRequestFailedException|\App\Exceptions\Payments\PaymentNotCompletedException $exception) {
+    } catch (ChapaRequestFailedException|PaymentNotCompletedException $exception) {
         // Domain rejection is acceptable for a nonterminal/uncertain result.
         // Arbitrary runtime errors are not swallowed.
     }
@@ -209,10 +212,10 @@ it('T03 rejects mismatched refund verification evidence even when initiation was
 ]);
 
 it('T03 revalidates the authorized actor before claiming a refund even if ownership changed after DTO creation', function () {
-    $this->reservation->update(['user_id' => \App\Models\User::factory()->create()->id]);
+    $this->reservation->update(['user_id' => User::factory()->create()->id]);
     Http::fake();
     expect(fn () => app(RefundChapaPaymentAction::class)->execute($this->dto))
-        ->toThrow(\Illuminate\Http\Exceptions\HttpResponseException::class);
+        ->toThrow(HttpResponseException::class);
     Http::assertNothingSent();
     expect($this->payment->fresh()->status)->toBe(PaymentTransactionStatus::PAID)
         ->and($this->payment->fresh()->meta)->not->toHaveKey('refund_claim');
