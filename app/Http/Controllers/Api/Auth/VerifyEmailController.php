@@ -27,7 +27,7 @@ class VerifyEmailController extends Controller
                 ], 403);
             }
 
-            return redirect()->to(env('FRONTEND_BASE_URL', 'http://localhost:5173').'/verify?error=invalid_link');
+            return redirect()->to(rtrim(config('app.frontend_base_url'), '/').'/verify?error=invalid_link');
         }
 
         // Verify the current email under the same lock as identity replacement.
@@ -40,7 +40,7 @@ class VerifyEmailController extends Controller
                     ], 404);
                 }
 
-                return redirect()->to(env('FRONTEND_BASE_URL', 'http://localhost:5173').'/verify?error=user_not_found');
+                return redirect()->to(rtrim(config('app.frontend_base_url'), '/').'/verify?error=user_not_found');
             }
 
             // Ensure the hash matches the user's current email
@@ -51,7 +51,7 @@ class VerifyEmailController extends Controller
                     ], 403);
                 }
 
-                return redirect()->to(env('FRONTEND_BASE_URL', 'http://localhost:5173').'/verify?error=invalid_hash');
+                return redirect()->to(rtrim(config('app.frontend_base_url'), '/').'/verify?error=invalid_hash');
             }
 
             if ($user->hasVerifiedEmail()) {
@@ -61,7 +61,7 @@ class VerifyEmailController extends Controller
                     ]);
                 }
 
-                return redirect()->to(env('FRONTEND_BASE_URL', 'http://localhost:5173').'/verify?success=already_verified');
+                return redirect()->to(rtrim(config('app.frontend_base_url'), '/').'/verify?success=already_verified');
             }
 
             if ($user->markEmailAsVerified()) {
@@ -75,7 +75,7 @@ class VerifyEmailController extends Controller
             }
 
             // Redirect to frontend verification page with success
-            return redirect()->to(env('FRONTEND_BASE_URL', 'http://localhost:5173').'/verify?success=verified');
+            return redirect()->to(rtrim(config('app.frontend_base_url'), '/').'/verify?success=verified');
         });
     }
 }

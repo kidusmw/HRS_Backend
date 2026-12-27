@@ -27,7 +27,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Customize password reset URL to point to the frontend SPA
         ResetPassword::createUrlUsing(function ($notifiable, string $token) {
-            $frontend = rtrim(env('FRONTEND_BASE_URL', 'http://localhost:5173'), '/');
+            $frontend = rtrim(config('app.frontend_base_url'), '/');
             // The SPA route will read token and email from query params
 
             return $frontend.'/reset-password?token='.urlencode($token).'&email='.urlencode($notifiable->getEmailForPasswordReset());

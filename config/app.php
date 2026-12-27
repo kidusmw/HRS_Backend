@@ -56,6 +56,9 @@ return [
 
     'frontend_base_url' => env('FRONTEND_BASE_URL', 'http://localhost:5173'),
 
+    // Minimum generic recovery response duration; not a constant-time guarantee.
+    'recovery_response_floor_us' => (int) env('RECOVERY_RESPONSE_FLOOR_US', 250000),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

@@ -123,7 +123,10 @@ class UserController extends Controller
                 ],
             ]);
 
-            if ($validated['role'] === 'receptionist' && empty($validated['supervisor_id'])) {
+            if ($validated['role'] === 'receptionist' && (empty($validated['supervisor_id'])
+                || ! User::query()->whereKey($validated['supervisor_id'])
+                    ->where('hotel_id', $hotelId)->where('role', UserRole::MANAGER->value)
+                    ->lockForUpdate()->first())) {
                 return response()->json(['message' => 'Supervisor is required for receptionists'], 422);
             }
 

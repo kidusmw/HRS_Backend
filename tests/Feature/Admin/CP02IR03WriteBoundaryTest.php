@@ -72,6 +72,7 @@ it('S4 rechecks superadmin authority at hotel and user write transaction boundar
     $response = match ($action) {
         'hotel create' => $this->postJson('/api/super_admin/hotels', [
             'name' => 'Unauthorized Hotel', 'city' => 'Addis Ababa', 'country' => 'Ethiopia',
+            'phone' => '+251711000098',
             'timezone' => 'Africa/Addis_Ababa',
         ]),
         'hotel update' => $this->putJson('/api/super_admin/hotels/'.$this->hotel->id, ['name' => 'Unauthorized hotel']),
