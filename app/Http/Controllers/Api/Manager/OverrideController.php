@@ -7,7 +7,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\ReservationOverride;
 use App\Services\AuditLogger;
+use App\Support\CurrentWriteAuthority;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class OverrideController extends Controller
@@ -51,36 +53,40 @@ class OverrideController extends Controller
             'note' => ['nullable', 'string'],
         ]);
 
-        $reservation = Reservation::with('room')
-            ->where('id', $data['booking_id'])
-            ->firstOrFail();
+        return DB::transaction(function () use ($request, $data, $hotelId) {
+            $manager = CurrentWriteAuthority::requireCurrent($request, lock: true);
 
-        if (! $reservation->room || $reservation->room->hotel_id !== $hotelId) {
-            return response()->json(['message' => 'Reservation not in your hotel'], 403);
-        }
+            $reservation = Reservation::with('room')
+                ->where('id', $data['booking_id'])
+                ->firstOrFail();
 
-        $oldStatus = $reservation->status;
+            if (! $reservation->room || $reservation->room->hotel_id !== $hotelId) {
+                return response()->json(['message' => 'Reservation not in your hotel'], 403);
+            }
 
-        // Actually update the reservation status
-        $reservation->status = $data['new_status'];
-        $reservation->save();
+            $oldStatus = $reservation->status;
 
-        // Create override record for audit trail
-        $override = ReservationOverride::create([
-            'reservation_id' => $reservation->id,
-            'manager_id' => $manager->id,
-            'new_status' => $data['new_status'],
-            'note' => $data['note'] ?? null,
-        ]);
+            // Actually update the reservation status
+            $reservation->status = $data['new_status'];
+            $reservation->save();
 
-        // Create audit log for the override
-        AuditLogger::log('reservation.override', $manager, $hotelId, [
-            'reservation_id' => $reservation->id,
-            'old_status' => $oldStatus,
-            'new_status' => $data['new_status'],
-            'note' => $data['note'] ?? null,
-        ]);
+            // Create override record for audit trail
+            $override = ReservationOverride::create([
+                'reservation_id' => $reservation->id,
+                'manager_id' => $manager->id,
+                'new_status' => $data['new_status'],
+                'note' => $data['note'] ?? null,
+            ]);
 
-        return response()->json(['data' => $override], 201);
+            // Create audit log for the override
+            AuditLogger::log('reservation.override', $manager, $hotelId, [
+                'reservation_id' => $reservation->id,
+                'old_status' => $oldStatus,
+                'new_status' => $data['new_status'],
+                'note' => $data['note'] ?? null,
+            ]);
+
+            return response()->json(['data' => $override], 201);
+        });
     }
 }

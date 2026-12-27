@@ -13,9 +13,11 @@ use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\CurrentWriteAuthority;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -161,183 +163,187 @@ class ReservationController extends Controller
             ], 422);
         }
 
-        // Verify room belongs to hotel
-        $room = Room::where('id', $request->input('roomNumber'))
-            ->where('hotel_id', $hotelId)
-            ->first();
+        return DB::transaction(function () use ($request, $hotelId) {
+            $receptionist = CurrentWriteAuthority::requireCurrent($request, lock: true);
 
-        if (! $room) {
-            Log::warning('Receptionist attempted walk-in reservation for invalid room', [
-                'receptionist_id' => $receptionist->id,
-                'hotel_id' => $hotelId,
-                'room_id' => $request->input('roomNumber'),
+            // Verify room belongs to hotel
+            $room = Room::where('id', $request->input('roomNumber'))
+                ->where('hotel_id', $hotelId)
+                ->first();
+
+            if (! $room) {
+                Log::warning('Receptionist attempted walk-in reservation for invalid room', [
+                    'receptionist_id' => $receptionist->id,
+                    'hotel_id' => $hotelId,
+                    'room_id' => $request->input('roomNumber'),
+                ]);
+
+                return response()->json([
+                    'message' => 'Room not found or does not belong to your hotel',
+                ], 404);
+            }
+
+            // Check if room is available
+            if ($room->status !== RoomStatus::AVAILABLE) {
+                Log::warning('Receptionist attempted walk-in reservation for unavailable room', [
+                    'receptionist_id' => $receptionist->id,
+                    'hotel_id' => $hotelId,
+                    'room_id' => $room->id,
+                    'room_status' => $room->status?->value,
+                ]);
+
+                return response()->json([
+                    'message' => 'Room is not available',
+                ], 422);
+            }
+
+            // Check for date conflicts
+            $checkIn = Carbon::parse($request->input('checkIn'));
+            $checkOut = Carbon::parse($request->input('checkOut'));
+
+            $conflictingReservation = Reservation::where('room_id', $room->id)
+                // Inclusive overlap:
+                // existing.check_in <= requested.check_out AND existing.check_out >= requested.check_in
+                ->whereDate('check_in', '<=', $checkOut->toDateString())
+                ->whereDate('check_out', '>=', $checkIn->toDateString())
+                ->whereIn('status', ['pending', 'confirmed', 'checked_in'])
+                ->exists();
+
+            if ($conflictingReservation) {
+                Log::warning('Receptionist walk-in reservation date conflict detected', [
+                    'receptionist_id' => $receptionist->id,
+                    'hotel_id' => $hotelId,
+                    'room_id' => $room->id,
+                    'check_in' => $checkIn->toDateString(),
+                    'check_out' => $checkOut->toDateString(),
+                ]);
+
+                return response()->json([
+                    'message' => 'Room is already booked for the selected dates',
+                ], 422);
+            }
+
+            // Get payment method - try both camelCase and snake_case
+            $paymentMethod = $request->input('paymentMethod') ?? $request->input('payment_method');
+
+            if (! $paymentMethod || ! in_array($paymentMethod, ['cash', 'transfer'])) {
+                Log::error('Invalid or missing payment method in walk-in reservation', [
+                    'receptionist_id' => $receptionist->id,
+                    'hotel_id' => $hotelId,
+                    'invalid_fields' => ['paymentMethod'],
+                ]);
+
+                return response()->json([
+                    'message' => 'Payment method is required and must be either cash or transfer',
+                ], 422);
+            }
+
+            // A walk-in contact is not proof of control of a customer account.
+            // Preserve the existing user relation with an isolated, non-login guest
+            // record; the actual contact details belong to the reservation snapshot.
+            $guestEmail = $request->input('guestEmail');
+            $guestUser = User::create([
+                'name' => $request->input('guestName'),
+                'email' => 'guest_'.Str::uuid().'@walkin.local',
+                'password' => bcrypt(Str::random(32)),
+                'role' => UserRole::CLIENT,
+                'email_verified_at' => null,
+                'active' => false,
+                'phone_number' => null,
             ]);
 
-            return response()->json([
-                'message' => 'Room not found or does not belong to your hotel',
-            ], 404);
-        }
-
-        // Check if room is available
-        if ($room->status !== RoomStatus::AVAILABLE) {
-            Log::warning('Receptionist attempted walk-in reservation for unavailable room', [
+            Log::info('Guest user created for walk-in reservation', [
                 'receptionist_id' => $receptionist->id,
                 'hotel_id' => $hotelId,
-                'room_id' => $room->id,
-                'room_status' => $room->status?->value,
+                'guest_user_id' => $guestUser->id,
             ]);
 
-            return response()->json([
-                'message' => 'Room is not available',
-            ], 422);
-        }
+            // Compute total amount (room price × nights, min 1)
+            $nights = max(1, $checkIn->diffInDays($checkOut));
+            $totalAmount = (float) $room->price * $nights;
 
-        // Check for date conflicts
-        $checkIn = Carbon::parse($request->input('checkIn'));
-        $checkOut = Carbon::parse($request->input('checkOut'));
+            // Create reservation (walk-in booking)
+            $reservation = Reservation::create([
+                'room_id' => $room->id,
+                'user_id' => $guestUser->id,
+                'guest_name' => $request->input('guestName'),
+                'guest_email' => $guestEmail,
+                'guest_phone' => $request->input('guestPhone'),
+                'check_in' => $checkIn,
+                'check_out' => $checkOut,
+                'status' => 'confirmed', // Walk-ins are automatically confirmed
+                'is_walk_in' => true, // Mark as walk-in booking
+                'total_amount' => $totalAmount,
+                'payment_status' => PaymentStatus::PAID->value,
+                'guests' => 1, // Default, can be updated if needed
+                'special_requests' => $request->input('specialRequests'),
+            ]);
 
-        $conflictingReservation = Reservation::where('room_id', $room->id)
-            // Inclusive overlap:
-            // existing.check_in <= requested.check_out AND existing.check_out >= requested.check_in
-            ->whereDate('check_in', '<=', $checkOut->toDateString())
-            ->whereDate('check_out', '>=', $checkIn->toDateString())
-            ->whereIn('status', ['pending', 'confirmed', 'checked_in'])
-            ->exists();
+            // Create payment record for walk-in booking (collected/verified by receptionist)
+            $methodEnum = match ($paymentMethod) {
+                'cash' => PaymentMethod::CASH,
+                'transfer' => PaymentMethod::BANK_TRANSFER,
+                default => PaymentMethod::CASH,
+            };
 
-        if ($conflictingReservation) {
-            Log::warning('Receptionist walk-in reservation date conflict detected', [
+            $payment = Payment::create([
+                'reservation_id' => $reservation->id,
+                'amount' => $totalAmount,
+                'currency' => 'ETB',
+                'method' => $methodEnum->value,
+                'status' => PaymentTransactionStatus::PAID->value,
+                // DB constraint: transaction_reference is unique (and in some envs effectively NOT NULL).
+                // Walk-ins still need a reference for reconciliation, even if not from a gateway.
+                'transaction_reference' => 'walkin_'.(string) Str::uuid(),
+                'collected_by' => $receptionist->id,
+                'meta' => [
+                    'walk_in' => true,
+                    'nights' => $nights,
+                ],
+            ]);
+
+            // Update reservation payment_status based on completed payments
+            $reservation->calculatePaymentStatus();
+
+            Log::info('Receptionist walk-in payment created', [
                 'receptionist_id' => $receptionist->id,
                 'hotel_id' => $hotelId,
+                'reservation_id' => $reservation->id,
+                'payment_id' => $payment->id,
+                'method' => $payment->method?->value ?? (string) $payment->method,
+                'amount' => (float) $payment->amount,
+            ]);
+
+            Log::info('Receptionist walk-in reservation created successfully', [
+                'receptionist_id' => $receptionist->id,
+                'hotel_id' => $hotelId,
+                'reservation_id' => $reservation->id,
                 'room_id' => $room->id,
+                'guest_user_id' => $guestUser->id,
                 'check_in' => $checkIn->toDateString(),
                 'check_out' => $checkOut->toDateString(),
             ]);
 
-            return response()->json([
-                'message' => 'Room is already booked for the selected dates',
-            ], 422);
-        }
-
-        // A walk-in contact is not proof of control of a customer account.
-        // Preserve the existing user relation with an isolated, non-login guest
-        // record; the actual contact details belong to the reservation snapshot.
-        $guestEmail = $request->input('guestEmail');
-        $guestUser = User::create([
-            'name' => $request->input('guestName'),
-            'email' => 'guest_'.Str::uuid().'@walkin.local',
-            'password' => bcrypt(Str::random(32)),
-            'role' => UserRole::CLIENT,
-            'email_verified_at' => null,
-            'active' => false,
-            'phone_number' => null,
-        ]);
-
-        Log::info('Guest user created for walk-in reservation', [
-            'receptionist_id' => $receptionist->id,
-            'hotel_id' => $hotelId,
-            'guest_user_id' => $guestUser->id,
-        ]);
-
-        // Get payment method - try both camelCase and snake_case
-        $paymentMethod = $request->input('paymentMethod') ?? $request->input('payment_method');
-
-        if (! $paymentMethod || ! in_array($paymentMethod, ['cash', 'transfer'])) {
-            Log::error('Invalid or missing payment method in walk-in reservation', [
-                'receptionist_id' => $receptionist->id,
-                'hotel_id' => $hotelId,
-                'invalid_fields' => ['paymentMethod'],
+            // Create audit log for walk-in booking
+            AuditLogger::log('reservation.walk_in.created', $receptionist, $hotelId, [
+                'reservation_id' => $reservation->id,
+                'room_id' => $room->id,
+                'guest_user_id' => $guestUser->id,
+                'check_in' => $checkIn->toDateString(),
+                'check_out' => $checkOut->toDateString(),
+                'payment_method' => $paymentMethod,
+                'payment_id' => $payment->id,
+                'total_amount' => $totalAmount,
+                'is_walk_in' => true,
             ]);
 
+            $reservation->load(['room', 'user']);
+
             return response()->json([
-                'message' => 'Payment method is required and must be either cash or transfer',
-            ], 422);
-        }
-
-        // Compute total amount (room price × nights, min 1)
-        $nights = max(1, $checkIn->diffInDays($checkOut));
-        $totalAmount = (float) $room->price * $nights;
-
-        // Create reservation (walk-in booking)
-        $reservation = Reservation::create([
-            'room_id' => $room->id,
-            'user_id' => $guestUser->id,
-            'guest_name' => $request->input('guestName'),
-            'guest_email' => $guestEmail,
-            'guest_phone' => $request->input('guestPhone'),
-            'check_in' => $checkIn,
-            'check_out' => $checkOut,
-            'status' => 'confirmed', // Walk-ins are automatically confirmed
-            'is_walk_in' => true, // Mark as walk-in booking
-            'total_amount' => $totalAmount,
-            'payment_status' => PaymentStatus::PAID->value,
-            'guests' => 1, // Default, can be updated if needed
-            'special_requests' => $request->input('specialRequests'),
-        ]);
-
-        // Create payment record for walk-in booking (collected/verified by receptionist)
-        $methodEnum = match ($paymentMethod) {
-            'cash' => PaymentMethod::CASH,
-            'transfer' => PaymentMethod::BANK_TRANSFER,
-            default => PaymentMethod::CASH,
-        };
-
-        $payment = Payment::create([
-            'reservation_id' => $reservation->id,
-            'amount' => $totalAmount,
-            'currency' => 'ETB',
-            'method' => $methodEnum->value,
-            'status' => PaymentTransactionStatus::PAID->value,
-            // DB constraint: transaction_reference is unique (and in some envs effectively NOT NULL).
-            // Walk-ins still need a reference for reconciliation, even if not from a gateway.
-            'transaction_reference' => 'walkin_'.(string) Str::uuid(),
-            'collected_by' => $receptionist->id,
-            'meta' => [
-                'walk_in' => true,
-                'nights' => $nights,
-            ],
-        ]);
-
-        // Update reservation payment_status based on completed payments
-        $reservation->calculatePaymentStatus();
-
-        Log::info('Receptionist walk-in payment created', [
-            'receptionist_id' => $receptionist->id,
-            'hotel_id' => $hotelId,
-            'reservation_id' => $reservation->id,
-            'payment_id' => $payment->id,
-            'method' => $payment->method?->value ?? (string) $payment->method,
-            'amount' => (float) $payment->amount,
-        ]);
-
-        Log::info('Receptionist walk-in reservation created successfully', [
-            'receptionist_id' => $receptionist->id,
-            'hotel_id' => $hotelId,
-            'reservation_id' => $reservation->id,
-            'room_id' => $room->id,
-            'guest_user_id' => $guestUser->id,
-            'check_in' => $checkIn->toDateString(),
-            'check_out' => $checkOut->toDateString(),
-        ]);
-
-        // Create audit log for walk-in booking
-        AuditLogger::log('reservation.walk_in.created', $receptionist, $hotelId, [
-            'reservation_id' => $reservation->id,
-            'room_id' => $room->id,
-            'guest_user_id' => $guestUser->id,
-            'check_in' => $checkIn->toDateString(),
-            'check_out' => $checkOut->toDateString(),
-            'payment_method' => $paymentMethod,
-            'payment_id' => $payment->id,
-            'total_amount' => $totalAmount,
-            'is_walk_in' => true,
-        ]);
-
-        $reservation->load(['room', 'user']);
-
-        return response()->json([
-            'message' => 'Walk-in reservation created successfully',
-            'data' => $reservation,
-        ], 201);
+                'message' => 'Walk-in reservation created successfully',
+                'data' => $reservation,
+            ], 201);
+        });
     }
 
     /**
