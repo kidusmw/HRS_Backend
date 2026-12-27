@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Api\Manager;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
-use App\Enums\UserRole;
 use Illuminate\Http\Request;
 
 class ActivityController extends Controller
@@ -18,7 +18,7 @@ class ActivityController extends Controller
         $user = $request->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
                 'message' => 'User is not associated with a hotel'
             ], 400);
@@ -39,8 +39,8 @@ class ActivityController extends Controller
                 // Filter to only show activities related to reservations/bookings
                 // All booking-related actions from receptionists start with 'reservation.'
                 $q->where('action', 'like', 'reservation.%')
-                  ->orWhere('action', 'like', '%reservation%')
-                  ->orWhere('action', 'like', '%booking%');
+                    ->orWhere('action', 'like', '%reservation%')
+                    ->orWhere('action', 'like', '%booking%');
             })
             ->orderBy('timestamp', 'desc');
 
@@ -48,7 +48,7 @@ class ActivityController extends Controller
         if ($bookingId = $request->integer('booking_id')) {
             $query->where(function ($q) use ($bookingId) {
                 $q->whereJsonContains('meta->reservation_id', $bookingId)
-                  ->orWhereJsonContains('meta->booking_id', $bookingId);
+                    ->orWhereJsonContains('meta->booking_id', $bookingId);
             });
         }
 
@@ -56,8 +56,8 @@ class ActivityController extends Controller
         if ($receptionistName = $request->string('receptionist_name')->toString()) {
             $query->whereHas('user', function ($q) use ($receptionistName, $hotelId) {
                 $q->where('hotel_id', $hotelId)
-                  ->where('role', UserRole::RECEPTIONIST->value)
-                  ->where('name', 'like', "%{$receptionistName}%");
+                    ->where('role', UserRole::RECEPTIONIST->value)
+                    ->where('name', 'like', "%{$receptionistName}%");
             });
         }
 
@@ -132,7 +132,7 @@ class ActivityController extends Controller
      */
     private function getActivityType(string $action): string
     {
-        return match(true) {
+        return match (true) {
             str_contains($action, 'reservation') || str_contains($action, 'booking') => 'reservation',
             str_contains($action, 'room') => 'room',
             str_contains($action, 'check_in') || str_contains($action, 'check-in') => 'check_in',
@@ -151,20 +151,20 @@ class ActivityController extends Controller
         $reservationId = $meta['reservation_id'] ?? $meta['booking_id'] ?? null;
         $reservationRef = $reservationId ? "Booking #{$reservationId}" : 'Reservation';
 
-        return match(true) {
-            str_contains($action, 'walk-in') || str_contains($action, 'walk_in') || (str_contains($action, 'created') && isset($meta['is_walk_in'])) => 
+        return match (true) {
+            str_contains($action, 'walk-in') || str_contains($action, 'walk_in') || (str_contains($action, 'created') && isset($meta['is_walk_in'])) =>
                 "Created walk-in {$reservationRef}",
-            str_contains($action, 'check_in') || str_contains($action, 'check-in') => 
+            str_contains($action, 'check_in') || str_contains($action, 'check-in') =>
                 "Checked in {$reservationRef}",
-            str_contains($action, 'check_out') || str_contains($action, 'check-out') => 
+            str_contains($action, 'check_out') || str_contains($action, 'check-out') =>
                 "Checked out {$reservationRef}",
-            str_contains($action, 'confirm') => 
+            str_contains($action, 'confirm') =>
                 "Confirmed {$reservationRef}",
-            str_contains($action, 'cancel') => 
+            str_contains($action, 'cancel') =>
                 "Cancelled {$reservationRef}",
-            str_contains($action, 'room') && str_contains($action, 'status') => 
-                "Updated room status" . ($meta['room_id'] ? " (Room #{$meta['room_id']})" : ''),
-            str_contains($action, 'created') && str_contains($action, 'reservation') => 
+            str_contains($action, 'room') && str_contains($action, 'status') =>
+                "Updated room status".($meta['room_id'] ? " (Room #{$meta['room_id']})" : ''),
+            str_contains($action, 'created') && str_contains($action, 'reservation') =>
                 "Created {$reservationRef}",
             default => ucfirst(str_replace(['_', '.'], ' ', $action)),
         };

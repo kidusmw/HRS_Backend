@@ -17,7 +17,7 @@ class NotificationController extends Controller
         $hotelId = $user->hotel_id;
 
         // Ensure admin has a hotel scope
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json(['data' => []]);
         }
 
@@ -33,7 +33,7 @@ class NotificationController extends Controller
         $notifications = [];
         foreach ($auditLogs as $log) {
             $message = $this->formatNotificationMessage($log);
-            if (!$message) {
+            if (! $message) {
                 continue;
             }
 
@@ -92,7 +92,7 @@ class NotificationController extends Controller
         $action = $log->action;
         $meta = $log->meta ?? [];
 
-        return match(true) {
+        return match (true) {
             str_contains($action, 'backup.completed') => 'Hotel backup completed successfully',
             str_contains($action, 'backup.started') => 'Hotel backup started',
             str_contains($action, 'user.created') => isset($meta['user_name'])
@@ -112,7 +112,7 @@ class NotificationController extends Controller
 
     private function getNotificationType(string $action): string
     {
-        return match(true) {
+        return match (true) {
             str_contains($action, 'backup') => 'backup',
             str_contains($action, 'user') => 'user',
             str_contains($action, 'hotel') => 'hotel',
@@ -121,4 +121,3 @@ class NotificationController extends Controller
         };
     }
 }
-

@@ -45,8 +45,8 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | DELETE | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial and confirmed protection only); Regression/RoomHistoryDefectsTest.php (pending CI retention invariant) |
 | GET | `/api/admin/payments` | Feature/Admin/PaymentIsolationTest.php |
 | GET | `/api/admin/payments/{id}` | Feature/Admin/PaymentIsolationTest.php |
-| GET | `/api/admin/logs` | Feature/Admin/AuditLogIsolationTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
-| GET | `/api/admin/logs/{id}` | Feature/Admin/AuditLogIsolationTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
+| GET | `/api/admin/logs` | Feature/Admin/AuditLogIsolationTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
+| GET | `/api/admin/logs/{id}` | Feature/Admin/AuditLogIsolationTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
 | GET | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
 | POST | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
 | GET | `/api/admin/backups/{id}/download` | Feature/Admin/HotelBackupTest.php |
@@ -62,13 +62,13 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | PUT | `/api/admin/settings` | Feature/Admin/HotelSettingsTest.php; Regression/ManagerAndSettingsDefectsTest.php |
 | GET | `/api/admin/hotel-logo` | Feature/Admin/MediaManagementTest.php |
 | POST | `/api/admin/hotel-logo` | Feature/Admin/MediaManagementTest.php |
-| GET | `/api/admin/notifications` | Feature/Admin/NotificationIsolationTest.php |
-| PATCH | `/api/admin/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php |
+| GET | `/api/admin/notifications` | Feature/Admin/NotificationIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
+| PATCH | `/api/admin/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
 | GET | `/api/manager/dashboard` | Feature/Reports/RoleDashboardTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/employees` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | POST | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
-| GET | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
 | POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Regression/ManagerAndSettingsDefectsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/alerts` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/bookings` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
@@ -76,7 +76,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/manager/occupancy` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/notifications` | Feature/Admin/NotificationIsolationTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | PATCH | `/api/manager/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
-| GET | `/api/manager/activities` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/activities` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
 | GET | `/api/receptionist/dashboard` | Feature/Reports/RoleDashboardTest.php |
 | GET | `/api/receptionist/rooms` | Feature/Receptionist/RoomOperationsTest.php |
 | GET | `/api/receptionist/rooms/available` | Feature/Receptionist/RoomOperationsTest.php |

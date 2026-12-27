@@ -25,4 +25,3 @@ class AuditLogResource extends JsonResource
         ];
     }
 }
-

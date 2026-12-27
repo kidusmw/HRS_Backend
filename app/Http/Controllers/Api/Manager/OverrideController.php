@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\ReservationOverride;
+use App\Services\AuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -54,7 +55,7 @@ class OverrideController extends Controller
             ->where('id', $data['booking_id'])
             ->firstOrFail();
 
-        if (!$reservation->room || $reservation->room->hotel_id !== $hotelId) {
+        if (! $reservation->room || $reservation->room->hotel_id !== $hotelId) {
             return response()->json(['message' => 'Reservation not in your hotel'], 403);
         }
 
@@ -73,7 +74,7 @@ class OverrideController extends Controller
         ]);
 
         // Create audit log for the override
-        \App\Services\AuditLogger::log('reservation.override', $manager, $hotelId, [
+        AuditLogger::log('reservation.override', $manager, $hotelId, [
             'reservation_id' => $reservation->id,
             'old_status' => $oldStatus,
             'new_status' => $data['new_status'],
@@ -83,4 +84,3 @@ class OverrideController extends Controller
         return response()->json(['data' => $override], 201);
     }
 }
-
