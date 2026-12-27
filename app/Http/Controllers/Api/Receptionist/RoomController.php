@@ -39,6 +39,7 @@ class RoomController extends Controller
             Log::warning('Receptionist rooms list accessed without hotel_id', [
                 'receptionist_id' => $user->id,
             ]);
+
             return response()->json([
                 'message' => 'User is not associated with a hotel',
             ], 400);
@@ -107,6 +108,7 @@ class RoomController extends Controller
                 'receptionist_id' => $user->id,
                 'room_id' => $id,
             ]);
+
             return response()->json([
                 'message' => 'User is not associated with a hotel',
             ], 400);
@@ -125,6 +127,7 @@ class RoomController extends Controller
                     'hotel_id' => $hotelId,
                     'room_id' => $id,
                 ]);
+
                 return response()->json([
                     'message' => 'Room not found',
                 ], 404);
@@ -143,6 +146,7 @@ class RoomController extends Controller
                     'room_id' => $id,
                     'errors' => $validator->errors()->toArray(),
                 ]);
+
                 return response()->json([
                     'message' => 'Validation failed',
                     'errors' => $validator->errors(),
@@ -277,8 +281,6 @@ class RoomController extends Controller
 
     /**
      * Transform room model to frontend format
-     * @param Room $room
-     * @return array
      */
     private function transformRoom(Room $room): array
     {

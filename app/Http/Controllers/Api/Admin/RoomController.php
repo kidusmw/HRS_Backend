@@ -18,7 +18,7 @@ class RoomController extends Controller
      * Get all rooms for the admin's hotel
      *
      * @return JsonResponse
-     * 
+     *
      * Returns a paginated list of rooms for the hotel.
      * Supports filtering by search, type, and availability status.
      */

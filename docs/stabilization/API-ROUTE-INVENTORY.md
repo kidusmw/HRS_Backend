@@ -41,7 +41,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | POST | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | GET | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial only) |
-| PUT | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial only) |
+| PUT | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (foreign denial); Feature/Receptionist/CP04CrossWriterOccupancyTest.php (occupancy denial and price-only control) |
 | DELETE | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial and confirmed protection only); Regression/RoomHistoryDefectsTest.php (pending CI retention invariant) |
 | GET | `/api/admin/payments` | Feature/Admin/PaymentIsolationTest.php |
 | GET | `/api/admin/payments/{id}` | Feature/Admin/PaymentIsolationTest.php |
@@ -69,7 +69,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | POST | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
-| POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP04OverrideRollbackTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Receptionist/CP04InventorySafetyTest.php |
+| POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP04OverrideRollbackTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Receptionist/CP04InventorySafetyTest.php; Feature/Receptionist/CP04CrossWriterOccupancyTest.php; Feature/Manager/CP04OverrideOccupancyRollbackTest.php |
 | GET | `/api/manager/alerts` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/bookings` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/reports` | Feature/Reports/HotelReportTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
