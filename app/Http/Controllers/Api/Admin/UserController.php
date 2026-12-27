@@ -97,7 +97,7 @@ class UserController extends Controller
     public function store(Request $request)
     {
         return DB::transaction(function () use ($request) {
-        $user = CurrentWriteAuthority::requireCurrent($request, lock: true);
+            $user = CurrentWriteAuthority::requireCurrent($request, lock: true);
             $hotelId = $user->hotel_id;
 
             if (! $hotelId) {
