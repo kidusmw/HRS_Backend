@@ -37,7 +37,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | POST | `/api/admin/users` | Feature/Admin/StaffManagementTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
 | GET | `/api/admin/users/{id}` | Feature/Admin/StaffManagementTest.php (HTTP positive); Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Manager/CP02IR03TenantIsolationTest.php |
 | PUT | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive, revocation and rollback); Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
-| DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive and recovery reassignment); Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
+| DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive and recovery reassignment); Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php; Feature/Payments/CP03IR01AccountOwnershipTest.php |
 | GET | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | POST | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | GET | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial only) |
@@ -98,7 +98,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | PATCH | `/api/super_admin/users/{id}/activate` | Feature/SuperAdmin/UserControllerTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php |
 | PATCH | `/api/super_admin/users/{id}/deactivate` | Feature/SuperAdmin/UserControllerTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php |
 | POST | `/api/super_admin/users/{id}/reset-password` | Feature/SuperAdmin/UserControllerTest.php; Feature/SuperAdmin/PasswordResetSecurityTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Concurrency/CredentialRaceTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php |
-| DELETE | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
+| DELETE | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php; Feature/Payments/CP03IR01AccountOwnershipTest.php |
 | GET | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php |
 | POST | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
 | GET | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
