@@ -94,6 +94,18 @@ class User extends Authenticatable
         return $this->hasMany(Reservation::class);
     }
 
+    /**
+     * Any payment-linked ownership must survive administrative account deletion.
+     * Check before deletion side effects, within the account mutation transaction.
+     */
+    public function ownsFinancialRecords(): bool
+    {
+        return Payment::query()
+            ->whereHas('reservation', fn ($query) => $query->where('user_id', $this->getKey()))
+            ->orWhereHas('reservationIntent', fn ($query) => $query->where('user_id', $this->getKey()))
+            ->exists();
+    }
+
     public function createdBackups(): HasMany
     {
         return $this->hasMany(Backup::class, 'created_by');
