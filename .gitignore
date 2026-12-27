@@ -31,3 +31,7 @@ SUPER_ADMIN_API.md
 /boost.json
 /.codex/
 /.claude/
+
+# Generated verification artifacts
+/build/evidence/
+/build/cp01-coverage/
