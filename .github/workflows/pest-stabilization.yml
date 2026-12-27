@@ -100,6 +100,14 @@ jobs:
       - name: Run normal Pest suite
         if: matrix.suite == 'baseline'
         run: vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+      - name: Rehearse verification redirects with actual cached configuration
+        if: matrix.database == 'sqlite' && matrix.suite == 'baseline'
+        run: |
+          export APP_CONFIG_CACHE="$RUNNER_TEMP/hrs-cp02-config.php"
+          trap 'rm -f "$APP_CONFIG_CACHE"' EXIT
+          FRONTEND_BASE_URL=https://cached-frontend.example.test/ BCRYPT_ROUNDS=4 php artisan config:cache
+          test -s "$APP_CONFIG_CACHE"
+          FRONTEND_BASE_URL=https://runtime-ignored.example.test HRS_CACHED_CONFIG_TEST=1 vendor/bin/pest tests/Feature/Auth/CP02IR03RecoveryBoundaryTest.php --filter=S5 --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation
       - name: Run known-defect regressions (failures are visible)
         if: matrix.suite == 'regression'
         run: vendor/bin/pest tests/Regression --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
