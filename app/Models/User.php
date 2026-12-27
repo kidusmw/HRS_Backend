@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
- // Sanctum token management
+// Sanctum token management
 
 class User extends Authenticatable
 {
