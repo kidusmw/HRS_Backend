@@ -28,7 +28,7 @@ CASES = [
      "tests/Feature/Auth/AccountRecoveryTest.php", "resets a password once",
      r"Failed asserting that Laravel\\Sanctum\\PersonalAccessToken Object"),
     ("M05 occupied-room guard", "app/Http/Controllers/Api/Receptionist/RoomController.php",
-     "if (!$hasActiveReservation) {", 1, "if (false) {",
+     "if ($newStatus === 'occupied' && ! $hasCheckedInGuest) {", 1, "if (false) {",
      "tests/Feature/Receptionist/RoomOperationsTest.php", "rejects invalid status and occupied status",
      r"Expected response status code \[422\] but received 200"),
     ("M06 room overlap guard", "app/Http/Controllers/Api/Receptionist/RoomController.php",

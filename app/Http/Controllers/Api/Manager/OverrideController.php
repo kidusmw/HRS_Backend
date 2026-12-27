@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Manager;
 
+use App\Enums\RoomStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
@@ -79,6 +80,17 @@ class OverrideController extends Controller
             // Actually update the reservation status
             $reservation->status = $data['new_status'];
             $reservation->save();
+
+            // Synchronize physical occupancy only when entering or leaving a checked-in stay.
+            if ($data['new_status'] === 'checked_in') {
+                $reservation->room->status = RoomStatus::OCCUPIED;
+                $reservation->room->save();
+            } elseif ($oldStatus === 'checked_in') {
+                $reservation->room->status = BookingInventory::hasCheckedInGuest($reservation->room_id, $reservation->id)
+                    ? RoomStatus::OCCUPIED
+                    : RoomStatus::MAINTENANCE;
+                $reservation->room->save();
+            }
 
             // Create override record for audit trail
             $override = ReservationOverride::create([

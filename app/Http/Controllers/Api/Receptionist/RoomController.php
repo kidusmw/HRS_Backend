@@ -9,6 +9,7 @@ use App\Services\AuditLogger;
 use App\Support\BookingInventory;
 use App\Support\CurrentWriteAuthority;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -19,7 +20,7 @@ class RoomController extends Controller
     /**
      * Get all rooms for the receptionist's hotel
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * Returns a paginated list of rooms for the hotel.
      * Supports filtering by search, type, and status.
@@ -49,7 +50,7 @@ class RoomController extends Controller
         if ($search = $request->string('search')->toString()) {
             $query->where(function ($q) use ($search) {
                 $q->where('type', 'like', "%{$search}%")
-                ->orWhere('description', 'like', "%{$search}%");
+                    ->orWhere('description', 'like', "%{$search}%");
             });
         }
 
@@ -88,7 +89,7 @@ class RoomController extends Controller
      * Update room status only
      * Receptionists can only update status, not other room details
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function updateStatus(Request $request, int $id)
     {
@@ -201,7 +202,7 @@ class RoomController extends Controller
     /**
      * Get available rooms for a date range
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function available(Request $request)
     {
@@ -223,7 +224,7 @@ class RoomController extends Controller
         $checkOut = $request->input('check_out');
         $roomType = $request->input('room_type');
 
-        if (! $checkIn || !$checkOut) {
+        if (! $checkIn || ! $checkOut) {
             return response()->json([
                 'message' => 'check_in and check_out parameters are required (YYYY-MM-DD format)',
             ], 400);

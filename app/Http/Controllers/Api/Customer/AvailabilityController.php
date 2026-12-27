@@ -23,7 +23,7 @@ class AvailabilityController extends Controller
         $startDate = $request->input('start');
         $endDate = $request->input('end');
 
-        if (! $startDate || !$endDate) {
+        if (! $startDate || ! $endDate) {
             return response()->json([
                 'message' => 'start and end date parameters are required (YYYY-MM-DD format)',
             ], 400);

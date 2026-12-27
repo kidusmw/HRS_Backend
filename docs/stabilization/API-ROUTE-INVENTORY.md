@@ -16,7 +16,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/customer/hotels` | Feature/Customer/PublicHotelTest.php |
 | GET | `/api/customer/hotels/{id}` | Feature/Customer/PublicHotelTest.php |
 | GET | `/api/customer/hotels/{hotelId}/reviews` | Feature/Customer/HotelReviewTest.php |
-| GET | `/api/customer/hotels/{hotelId}/availability` | Feature/Customer/AvailabilityTest.php |
+| GET | `/api/customer/hotels/{hotelId}/availability` | Feature/Customer/AvailabilityTest.php; Feature/Receptionist/CP04AvailabilityOccupancyTest.php |
 | GET | `/api/customer/hotels/{hotelId}/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/customer/hotels/{hotelId}/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | POST | `/api/webhooks/chapa` | Feature/Payments/ChapaWebhookTest.php (HTTP signature denial); Feature/Payments/ChapaFulfillmentTest.php (direct action positive); Feature/Payments/CP03WebhookSettlementTest.php; Feature/Payments/CP03CaptureRecoveryTest.php; Feature/Payments/CP03LateCaptureExpiryTest.php |
@@ -79,8 +79,8 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/manager/activities` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
 | GET | `/api/receptionist/dashboard` | Feature/Reports/RoleDashboardTest.php |
 | GET | `/api/receptionist/rooms` | Feature/Receptionist/RoomOperationsTest.php |
-| GET | `/api/receptionist/rooms/available` | Feature/Receptionist/RoomOperationsTest.php |
-| PATCH | `/api/receptionist/rooms/{id}/status` | Feature/Receptionist/RoomOperationsTest.php |
+| GET | `/api/receptionist/rooms/available` | Feature/Receptionist/RoomOperationsTest.php; Feature/Receptionist/CP04AvailabilityOccupancyTest.php |
+| PATCH | `/api/receptionist/rooms/{id}/status` | Feature/Receptionist/RoomOperationsTest.php; Feature/Receptionist/CP04AvailabilityOccupancyTest.php |
 | GET | `/api/receptionist/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/receptionist/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/receptionist/reservations` | Feature/Receptionist/RoomOperationsTest.php; Feature/Payments/CP03AggregateIntegrityTest.php; Feature/Payments/CP03IR01PaymentProjectionTest.php |
@@ -88,7 +88,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | PATCH | `/api/receptionist/reservations/{id}/confirm` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/cancel` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/check-in` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Feature/Receptionist/CP04InventorySafetyTest.php |
-| PATCH | `/api/receptionist/reservations/{id}/check-out` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php |
+| PATCH | `/api/receptionist/reservations/{id}/check-out` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Feature/Receptionist/CP04AvailabilityOccupancyTest.php |
 | GET | `/api/receptionist/reports` | Feature/Reports/HotelReportTest.php |
 | GET | `/api/super_admin/dashboard/metrics` | Feature/SuperAdmin/DashboardTest.php |
 | GET | `/api/super_admin/users` | Feature/SuperAdmin/UserControllerTest.php |
