@@ -93,6 +93,6 @@ class LogController extends Controller
             ->whereNotNull('hotel_id')
             ->where('hotel_id', $hotelId)
             ->whereHas('user', fn ($query) => $query->where('role', '!=', UserRole::SUPERADMIN->value))
-            ->with(['user', 'hotel']);
+            ->with(['user' => fn ($query) => $query->where('hotel_id', $hotelId), 'hotel']);
     }
 }

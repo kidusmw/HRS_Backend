@@ -24,9 +24,13 @@ class ActivityController extends Controller
             ], 400);
         }
 
-        // Query audit logs from receptionist users in this hotel
+        // Preserve local historical booking events attributed to receptionists.
+        // Current actor details and name search must remain within the hotel.
         // Only show booking/reservation related activities
-        $query = AuditLog::with(['user', 'hotel'])
+        $query = AuditLog::with(['user' => fn ($q) => $q
+            ->where('hotel_id', $hotelId)
+            ->where('role', UserRole::RECEPTIONIST->value)
+            ->select(['id', 'name', 'email']), 'hotel'])
             ->where('hotel_id', $hotelId)
             ->whereHas('user', function ($q) {
                 $q->where('role', UserRole::RECEPTIONIST->value);
@@ -50,8 +54,9 @@ class ActivityController extends Controller
 
         // Filter by receptionist name if provided
         if ($receptionistName = $request->string('receptionist_name')->toString()) {
-            $query->whereHas('user', function ($q) use ($receptionistName) {
-                $q->where('role', UserRole::RECEPTIONIST->value)
+            $query->whereHas('user', function ($q) use ($receptionistName, $hotelId) {
+                $q->where('hotel_id', $hotelId)
+                  ->where('role', UserRole::RECEPTIONIST->value)
                   ->where('name', 'like', "%{$receptionistName}%");
             });
         }

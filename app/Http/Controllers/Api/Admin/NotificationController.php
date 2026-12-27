@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\NotificationRead;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
@@ -20,20 +21,7 @@ class NotificationController extends Controller
             return response()->json(['data' => []]);
         }
 
-        $auditLogs = AuditLog::with(['user', 'hotel'])
-            ->where('hotel_id', $hotelId)
-            ->whereIn('action', [
-                'backup.completed',
-                'backup.started',
-                'user.created',
-                'user.activated',
-                'user.deactivated',
-                'hotel.updated',
-                'settings.system.updated',
-                'User Activated',
-                'User Deactivated',
-                'System Settings Updated',
-            ])
+        $auditLogs = $this->visibleNotifications((int) $hotelId)->with('hotel')
             ->orderBy('timestamp', 'desc')
             ->limit($limit * 2)
             ->get();
@@ -68,9 +56,9 @@ class NotificationController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        $auditLog = AuditLog::where('id', $id)
-            ->where('hotel_id', $hotelId)
-            ->firstOrFail();
+        abort_unless($hotelId, 403, 'User is not associated with a hotel');
+
+        $auditLog = $this->visibleNotifications((int) $hotelId)->findOrFail($id);
 
         NotificationRead::firstOrCreate([
             'user_id' => $user->id,
@@ -78,6 +66,25 @@ class NotificationController extends Controller
         ]);
 
         return response()->json(['message' => 'Notification marked as read']);
+    }
+
+    private function visibleNotifications(int $hotelId): Builder
+    {
+        return AuditLog::query()
+            ->whereNotNull('hotel_id')
+            ->where('hotel_id', $hotelId)
+            ->whereIn('action', [
+                'backup.completed',
+                'backup.started',
+                'user.created',
+                'user.activated',
+                'user.deactivated',
+                'hotel.updated',
+                'settings.system.updated',
+                'User Activated',
+                'User Deactivated',
+                'System Settings Updated',
+            ]);
     }
 
     private function formatNotificationMessage(AuditLog $log): ?string

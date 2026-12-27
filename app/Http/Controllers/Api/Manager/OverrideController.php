@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Manager;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\ReservationOverride;
@@ -19,7 +20,10 @@ class OverrideController extends Controller
         $bookingId = $request->input('booking_id');
 
         $query = ReservationOverride::query()
-            ->with(['reservation.room', 'manager'])
+            ->with(['reservation.room', 'manager' => fn ($q) => $q
+                ->where('hotel_id', $hotelId)
+                ->where('role', UserRole::MANAGER->value)
+                ->select(['id', 'name'])])
             ->whereHas('reservation.room', function ($q) use ($hotelId) {
                 $q->where('hotel_id', $hotelId);
             });
