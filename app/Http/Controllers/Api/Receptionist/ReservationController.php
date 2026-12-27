@@ -368,51 +368,55 @@ class ReservationController extends Controller
             ], 400);
         }
 
-        $reservation = Reservation::with('room', 'user')
-            ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
-            ->findOrFail($id);
+        return DB::transaction(function () use ($request, $hotelId, $id) {
+            $receptionist = CurrentWriteAuthority::requireCurrent($request, lock: true);
 
-        $oldStatus = $reservation->status;
+            $reservation = Reservation::with('room', 'user')
+                ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
+                ->findOrFail($id);
 
-        if ($reservation->status !== 'pending') {
-            Log::warning('Receptionist attempted to confirm non-pending reservation', [
+            $oldStatus = $reservation->status;
+
+            if ($reservation->status !== 'pending') {
+                Log::warning('Receptionist attempted to confirm non-pending reservation', [
+                    'receptionist_id' => $receptionist->id,
+                    'reservation_id' => $id,
+                    'current_status' => $reservation->status,
+                ]);
+
+                return response()->json([
+                    'message' => 'Only pending reservations can be confirmed',
+                ], 422);
+            }
+
+            $reservation->status = 'confirmed';
+            $reservation->save();
+
+            Log::info('Receptionist reservation confirmed successfully', [
                 'receptionist_id' => $receptionist->id,
+                'hotel_id' => $hotelId,
                 'reservation_id' => $id,
-                'current_status' => $reservation->status,
+                'old_status' => $oldStatus,
+                'new_status' => 'confirmed',
+                'room_id' => $reservation->room_id,
+                'guest_user_id' => $reservation->user_id,
             ]);
 
+            // Create audit log for confirmation
+            AuditLogger::log('reservation.confirmed', $receptionist, $hotelId, [
+                'reservation_id' => $id,
+                'room_id' => $reservation->room_id,
+                'old_status' => $oldStatus,
+                'new_status' => 'confirmed',
+            ]);
+
+            $reservation->load(['room', 'user']);
+
             return response()->json([
-                'message' => 'Only pending reservations can be confirmed',
-            ], 422);
-        }
-
-        $reservation->status = 'confirmed';
-        $reservation->save();
-
-        Log::info('Receptionist reservation confirmed successfully', [
-            'receptionist_id' => $receptionist->id,
-            'hotel_id' => $hotelId,
-            'reservation_id' => $id,
-            'old_status' => $oldStatus,
-            'new_status' => 'confirmed',
-            'room_id' => $reservation->room_id,
-            'guest_user_id' => $reservation->user_id,
-        ]);
-
-        // Create audit log for confirmation
-        AuditLogger::log('reservation.confirmed', $receptionist, $hotelId, [
-            'reservation_id' => $id,
-            'room_id' => $reservation->room_id,
-            'old_status' => $oldStatus,
-            'new_status' => 'confirmed',
-        ]);
-
-        $reservation->load(['room', 'user']);
-
-        return response()->json([
-            'message' => 'Reservation confirmed successfully',
-            'data' => $reservation,
-        ]);
+                'message' => 'Reservation confirmed successfully',
+                'data' => $reservation,
+            ]);
+        });
     }
 
     /**
@@ -437,51 +441,55 @@ class ReservationController extends Controller
             ], 400);
         }
 
-        $reservation = Reservation::with('room', 'user')
-            ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
-            ->findOrFail($id);
+        return DB::transaction(function () use ($request, $hotelId, $id) {
+            $receptionist = CurrentWriteAuthority::requireCurrent($request, lock: true);
 
-        $oldStatus = $reservation->status;
+            $reservation = Reservation::with('room', 'user')
+                ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
+                ->findOrFail($id);
 
-        if (! in_array($reservation->status, ['pending', 'confirmed'])) {
-            Log::warning('Receptionist attempted to cancel reservation in invalid status', [
+            $oldStatus = $reservation->status;
+
+            if (! in_array($reservation->status, ['pending', 'confirmed'])) {
+                Log::warning('Receptionist attempted to cancel reservation in invalid status', [
+                    'receptionist_id' => $receptionist->id,
+                    'reservation_id' => $id,
+                    'current_status' => $reservation->status,
+                ]);
+
+                return response()->json([
+                    'message' => 'Only pending or confirmed reservations can be cancelled',
+                ], 422);
+            }
+
+            $reservation->status = 'cancelled';
+            $reservation->save();
+
+            Log::info('Receptionist reservation cancelled successfully', [
                 'receptionist_id' => $receptionist->id,
+                'hotel_id' => $hotelId,
                 'reservation_id' => $id,
-                'current_status' => $reservation->status,
+                'old_status' => $oldStatus,
+                'new_status' => 'cancelled',
+                'room_id' => $reservation->room_id,
+                'guest_user_id' => $reservation->user_id,
             ]);
 
+            // Create audit log for cancellation
+            AuditLogger::log('reservation.cancelled', $receptionist, $hotelId, [
+                'reservation_id' => $id,
+                'room_id' => $reservation->room_id,
+                'old_status' => $oldStatus,
+                'new_status' => 'cancelled',
+            ]);
+
+            $reservation->load(['room', 'user']);
+
             return response()->json([
-                'message' => 'Only pending or confirmed reservations can be cancelled',
-            ], 422);
-        }
-
-        $reservation->status = 'cancelled';
-        $reservation->save();
-
-        Log::info('Receptionist reservation cancelled successfully', [
-            'receptionist_id' => $receptionist->id,
-            'hotel_id' => $hotelId,
-            'reservation_id' => $id,
-            'old_status' => $oldStatus,
-            'new_status' => 'cancelled',
-            'room_id' => $reservation->room_id,
-            'guest_user_id' => $reservation->user_id,
-        ]);
-
-        // Create audit log for cancellation
-        AuditLogger::log('reservation.cancelled', $receptionist, $hotelId, [
-            'reservation_id' => $id,
-            'room_id' => $reservation->room_id,
-            'old_status' => $oldStatus,
-            'new_status' => 'cancelled',
-        ]);
-
-        $reservation->load(['room', 'user']);
-
-        return response()->json([
-            'message' => 'Reservation cancelled successfully',
-            'data' => $reservation,
-        ]);
+                'message' => 'Reservation cancelled successfully',
+                'data' => $reservation,
+            ]);
+        });
     }
 
     /**
@@ -506,81 +514,85 @@ class ReservationController extends Controller
             ], 400);
         }
 
-        $reservation = Reservation::with('room', 'user')
-            ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
-            ->findOrFail($id);
+        return DB::transaction(function () use ($request, $hotelId, $id) {
+            $receptionist = CurrentWriteAuthority::requireCurrent($request, lock: true);
 
-        $oldStatus = $reservation->status;
+            $reservation = Reservation::with('room', 'user')
+                ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
+                ->findOrFail($id);
 
-        if ($reservation->status !== 'confirmed') {
-            Log::warning('Receptionist attempted check-in for non-confirmed reservation', [
-                'receptionist_id' => $receptionist->id,
-                'reservation_id' => $id,
-                'current_status' => $reservation->status,
-            ]);
+            $oldStatus = $reservation->status;
 
-            return response()->json([
-                'message' => 'Only confirmed reservations can be checked in',
-            ], 422);
-        }
+            if ($reservation->status !== 'confirmed') {
+                Log::warning('Receptionist attempted check-in for non-confirmed reservation', [
+                    'receptionist_id' => $receptionist->id,
+                    'reservation_id' => $id,
+                    'current_status' => $reservation->status,
+                ]);
 
-        // Check if check-in date is today or in the past
-        $checkInDate = Carbon::parse($reservation->check_in);
-        if ($checkInDate->isFuture()) {
-            Log::warning('Receptionist attempted early check-in', [
-                'receptionist_id' => $receptionist->id,
-                'reservation_id' => $id,
-                'check_in_date' => $checkInDate->toDateString(),
-            ]);
+                return response()->json([
+                    'message' => 'Only confirmed reservations can be checked in',
+                ], 422);
+            }
 
-            return response()->json([
-                'message' => 'Cannot check in before the check-in date',
-            ], 422);
-        }
+            // Check if check-in date is today or in the past
+            $checkInDate = Carbon::parse($reservation->check_in);
+            if ($checkInDate->isFuture()) {
+                Log::warning('Receptionist attempted early check-in', [
+                    'receptionist_id' => $receptionist->id,
+                    'reservation_id' => $id,
+                    'check_in_date' => $checkInDate->toDateString(),
+                ]);
 
-        $reservation->status = 'checked_in';
-        $reservation->save();
+                return response()->json([
+                    'message' => 'Cannot check in before the check-in date',
+                ], 422);
+            }
 
-        // Update room status to occupied
-        $room = $reservation->room;
-        if ($room) {
-            $oldRoomStatus = $room->status?->value ?? 'available';
-            $room->status = RoomStatus::OCCUPIED;
-            $room->save();
+            $reservation->status = 'checked_in';
+            $reservation->save();
 
-            Log::info('Room status updated during check-in', [
+            // Update room status to occupied
+            $room = $reservation->room;
+            if ($room) {
+                $oldRoomStatus = $room->status?->value ?? 'available';
+                $room->status = RoomStatus::OCCUPIED;
+                $room->save();
+
+                Log::info('Room status updated during check-in', [
+                    'receptionist_id' => $receptionist->id,
+                    'hotel_id' => $hotelId,
+                    'room_id' => $room->id,
+                    'old_room_status' => $oldRoomStatus,
+                    'new_room_status' => 'occupied',
+                ]);
+            }
+
+            Log::info('Receptionist check-in completed successfully', [
                 'receptionist_id' => $receptionist->id,
                 'hotel_id' => $hotelId,
-                'room_id' => $room->id,
-                'old_room_status' => $oldRoomStatus,
-                'new_room_status' => 'occupied',
+                'reservation_id' => $id,
+                'old_status' => $oldStatus,
+                'new_status' => 'checked_in',
+                'room_id' => $reservation->room_id,
+                'guest_user_id' => $reservation->user_id,
             ]);
-        }
 
-        Log::info('Receptionist check-in completed successfully', [
-            'receptionist_id' => $receptionist->id,
-            'hotel_id' => $hotelId,
-            'reservation_id' => $id,
-            'old_status' => $oldStatus,
-            'new_status' => 'checked_in',
-            'room_id' => $reservation->room_id,
-            'guest_user_id' => $reservation->user_id,
-        ]);
+            // Create audit log for check-in
+            AuditLogger::log('reservation.checked_in', $receptionist, $hotelId, [
+                'reservation_id' => $id,
+                'room_id' => $reservation->room_id,
+                'old_status' => $oldStatus,
+                'new_status' => 'checked_in',
+            ]);
 
-        // Create audit log for check-in
-        AuditLogger::log('reservation.checked_in', $receptionist, $hotelId, [
-            'reservation_id' => $id,
-            'room_id' => $reservation->room_id,
-            'old_status' => $oldStatus,
-            'new_status' => 'checked_in',
-        ]);
+            $reservation->load(['room', 'user']);
 
-        $reservation->load(['room', 'user']);
-
-        return response()->json([
-            'message' => 'Guest checked in successfully',
-            'data' => $reservation,
-        ]);
+            return response()->json([
+                'message' => 'Guest checked in successfully',
+                'data' => $reservation,
+            ]);
+        });
     }
 
     /**
@@ -605,79 +617,83 @@ class ReservationController extends Controller
             ], 400);
         }
 
-        $reservation = Reservation::with('room', 'user')
-            ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
-            ->findOrFail($id);
+        return DB::transaction(function () use ($request, $hotelId, $id) {
+            $receptionist = CurrentWriteAuthority::requireCurrent($request, lock: true);
 
-        $oldStatus = $reservation->status;
+            $reservation = Reservation::with('room', 'user')
+                ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
+                ->findOrFail($id);
 
-        if ($reservation->status !== 'checked_in') {
-            Log::warning('Receptionist attempted check-out for non-checked-in reservation', [
-                'receptionist_id' => $receptionist->id,
-                'reservation_id' => $id,
-                'current_status' => $reservation->status,
-            ]);
+            $oldStatus = $reservation->status;
 
-            return response()->json([
-                'message' => 'Only checked-in reservations can be checked out',
-            ], 422);
-        }
+            if ($reservation->status !== 'checked_in') {
+                Log::warning('Receptionist attempted check-out for non-checked-in reservation', [
+                    'receptionist_id' => $receptionist->id,
+                    'reservation_id' => $id,
+                    'current_status' => $reservation->status,
+                ]);
 
-        $reservation->status = 'checked_out';
-        $reservation->save();
+                return response()->json([
+                    'message' => 'Only checked-in reservations can be checked out',
+                ], 422);
+            }
 
-        // Update room status to maintenance (for cleaning)
-        $room = $reservation->room;
-        if ($room) {
-            $oldRoomStatus = $room->status?->value ?? 'available';
+            $reservation->status = 'checked_out';
+            $reservation->save();
 
-            // Check if room has other active reservations
-            $hasOtherActiveReservations = Reservation::where('room_id', $room->id)
-                ->where('id', '!=', $reservation->id)
-                ->whereIn('status', ['confirmed', 'checked_in'])
-                ->where('check_out', '>=', now())
-                ->exists();
+            // Update room status to maintenance (for cleaning)
+            $room = $reservation->room;
+            if ($room) {
+                $oldRoomStatus = $room->status?->value ?? 'available';
 
-            // If there are other active reservations, keep room as occupied
-            // Otherwise, set to maintenance (staff will mark it available after cleaning)
-            $room->status = $hasOtherActiveReservations
-                ? RoomStatus::OCCUPIED
-                : RoomStatus::MAINTENANCE;
-            $room->save();
+                // Check if room has other active reservations
+                $hasOtherActiveReservations = Reservation::where('room_id', $room->id)
+                    ->where('id', '!=', $reservation->id)
+                    ->whereIn('status', ['confirmed', 'checked_in'])
+                    ->where('check_out', '>=', now())
+                    ->exists();
 
-            Log::info('Room status updated during check-out', [
+                // If there are other active reservations, keep room as occupied
+                // Otherwise, set to maintenance (staff will mark it available after cleaning)
+                $room->status = $hasOtherActiveReservations
+                    ? RoomStatus::OCCUPIED
+                    : RoomStatus::MAINTENANCE;
+                $room->save();
+
+                Log::info('Room status updated during check-out', [
+                    'receptionist_id' => $receptionist->id,
+                    'hotel_id' => $hotelId,
+                    'room_id' => $room->id,
+                    'old_room_status' => $oldRoomStatus,
+                    'new_room_status' => $room->status->value,
+                    'has_other_active_reservations' => $hasOtherActiveReservations,
+                ]);
+            }
+
+            Log::info('Receptionist check-out completed successfully', [
                 'receptionist_id' => $receptionist->id,
                 'hotel_id' => $hotelId,
-                'room_id' => $room->id,
-                'old_room_status' => $oldRoomStatus,
-                'new_room_status' => $room->status->value,
-                'has_other_active_reservations' => $hasOtherActiveReservations,
+                'reservation_id' => $id,
+                'old_status' => $oldStatus,
+                'new_status' => 'checked_out',
+                'room_id' => $reservation->room_id,
+                'guest_user_id' => $reservation->user_id,
             ]);
-        }
 
-        Log::info('Receptionist check-out completed successfully', [
-            'receptionist_id' => $receptionist->id,
-            'hotel_id' => $hotelId,
-            'reservation_id' => $id,
-            'old_status' => $oldStatus,
-            'new_status' => 'checked_out',
-            'room_id' => $reservation->room_id,
-            'guest_user_id' => $reservation->user_id,
-        ]);
+            // Create audit log for check-out
+            AuditLogger::log('reservation.checked_out', $receptionist, $hotelId, [
+                'reservation_id' => $id,
+                'room_id' => $reservation->room_id,
+                'old_status' => $oldStatus,
+                'new_status' => 'checked_out',
+            ]);
 
-        // Create audit log for check-out
-        AuditLogger::log('reservation.checked_out', $receptionist, $hotelId, [
-            'reservation_id' => $id,
-            'room_id' => $reservation->room_id,
-            'old_status' => $oldStatus,
-            'new_status' => 'checked_out',
-        ]);
+            $reservation->load(['room', 'user']);
 
-        $reservation->load(['room', 'user']);
-
-        return response()->json([
-            'message' => 'Guest checked out successfully',
-            'data' => $reservation,
-        ]);
+            return response()->json([
+                'message' => 'Guest checked out successfully',
+                'data' => $reservation,
+            ]);
+        });
     }
 }
