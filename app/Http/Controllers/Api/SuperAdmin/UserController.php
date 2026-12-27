@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\SuperAdmin;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Support\CurrentWriteAuthority;
 use App\Http\Requests\SuperAdmin\StoreUserRequest;
 use App\Http\Requests\SuperAdmin\UpdateUserRequest;
 use App\Http\Resources\UserResource;
@@ -119,6 +120,7 @@ class UserController extends Controller
         $validated['email_verified_at'] = now();
 
         return DB::transaction(function () use ($validated) {
+            CurrentWriteAuthority::requireCurrent(request(), lock: true);
             $user = User::create($validated);
 
             // If user is an admin and assigned to a hotel, sync with hotel's primary_admin_id
@@ -174,6 +176,7 @@ class UserController extends Controller
     public function update(UpdateUserRequest $request, int $id)
     {
         $response = DB::transaction(function () use ($request, $id) {
+            CurrentWriteAuthority::requireCurrent(request(), lock: true);
             $user = User::query()->lockForUpdate()->findOrFail($id);
             $original = $user->getAttributes();
 
@@ -217,6 +220,24 @@ class UserController extends Controller
             $changes = array_intersect_key($validated, $original);
             unset($changes['password']);
             $user->fill($validated);
+
+            // A manager must not leave a hotel/role while still supervising
+            // receptionists in that hotel. Reassignment is an explicit operation.
+            if ($oldRole === UserRole::MANAGER
+                && ($user->role !== UserRole::MANAGER || $user->hotel_id !== $oldHotelId)
+                && $user->subordinates()->where('role', UserRole::RECEPTIONIST->value)
+                    ->where('hotel_id', $oldHotelId)->exists()) {
+                abort(422, 'Reassign supervised staff before changing this manager assignment');
+            }
+            if ($user->role === UserRole::RECEPTIONIST && $user->hotel_id !== $oldHotelId) {
+                abort_unless($user->hotel_id && $user->supervisor_id
+                    && User::query()->whereKey($user->supervisor_id)->where('hotel_id', $user->hotel_id)
+                        ->where('role', UserRole::MANAGER->value)->lockForUpdate()->first(),
+                    422, 'A current same-hotel manager is required as supervisor');
+            }
+            if ($user->role !== UserRole::RECEPTIONIST && $user->isDirty('role')) {
+                $user->supervisor_id = null;
+            }
             if (array_key_exists('password', $validated) && $validated['password']) {
                 $user->password = $validated['password'];
             }
@@ -304,6 +325,7 @@ class UserController extends Controller
     public function activate(int $id)
     {
         return DB::transaction(function () use ($id) {
+            CurrentWriteAuthority::requireCurrent(request(), lock: true);
             $user = User::query()->lockForUpdate()->findOrFail($id);
             $user->active = true;
             $user->save();
@@ -330,6 +352,7 @@ class UserController extends Controller
     public function deactivate(int $id)
     {
         return DB::transaction(function () use ($id) {
+            CurrentWriteAuthority::requireCurrent(request(), lock: true);
             $user = User::query()->lockForUpdate()->findOrFail($id);
             $user->active = false;
             $user->save();
@@ -351,6 +374,7 @@ class UserController extends Controller
     public function resetPassword(int $id)
     {
         [$user, $resetToken] = DB::transaction(function () use ($id) {
+            CurrentWriteAuthority::requireCurrent(request(), lock: true);
             $user = User::query()->lockForUpdate()->findOrFail($id);
 
             // The replacement password is never delivered or returned.
@@ -404,6 +428,7 @@ class UserController extends Controller
     {
         try {
             return DB::transaction(function () use ($id) {
+                CurrentWriteAuthority::requireCurrent(request(), lock: true);
                 $user = User::query()->lockForUpdate()->findOrFail($id);
 
                 // Prevent deleting yourself
@@ -411,6 +436,12 @@ class UserController extends Controller
                     return response()->json([
                         'message' => 'You cannot delete your own account',
                     ], 422);
+                }
+
+                if ($user->role === UserRole::MANAGER
+                    && $user->subordinates()->where('role', UserRole::RECEPTIONIST->value)
+                        ->where('hotel_id', $user->hotel_id)->exists()) {
+                    abort(422, 'Reassign supervised staff before deleting this manager');
                 }
 
                 // Store user info before deletion for logging
@@ -445,6 +476,8 @@ class UserController extends Controller
                 'message' => 'User not found',
                 'error' => "User with ID {$id} does not exist",
             ], 404);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            throw $e;
         } catch (\Exception $e) {
             \Log::error('User deletion error', [
                 'user_id' => $id,

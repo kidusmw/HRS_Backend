@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Support\CurrentWriteAuthority;
 use Illuminate\Http\Request;
 use App\Models\Hotel;
 use App\Models\Reservation;
@@ -13,6 +14,7 @@ use App\Http\Requests\SuperAdmin\UpdateHotelRequest;
 use App\Services\AuditLogger;
 use App\Services\TimezoneService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Support\Facades\DB;
 
 class HotelController extends Controller
 {
@@ -50,37 +52,41 @@ class HotelController extends Controller
 
     public function store(StoreHotelRequest $request)
     {
-        $validated = $request->validated();
-        
-        // Handle empty string from FormData for primary_admin_id
-        if (isset($validated['primary_admin_id']) && $validated['primary_admin_id'] === '') {
-            $validated['primary_admin_id'] = null;
-        } elseif (isset($validated['primary_admin_id'])) {
-            $validated['primary_admin_id'] = (int) $validated['primary_admin_id'];
-        }
+        return DB::transaction(function () use ($request) {
+            CurrentWriteAuthority::requireCurrent(request(), lock: true);
+            $validated = $request->validated();
 
-        // Automatically determine timezone from city and country
-        if (!isset($validated['timezone']) && isset($validated['city']) && isset($validated['country'])) {
-            $validated['timezone'] = TimezoneService::getTimezoneFromLocation($validated['city'], $validated['country']);
-        }
-
-        $hotel = Hotel::create($validated);
-        
-        // Sync admin user's hotel_id with hotel's primary_admin_id
-        if ($hotel->primary_admin_id) {
-            $admin = \App\Models\User::find($hotel->primary_admin_id);
-            if ($admin) {
-                $admin->hotel_id = $hotel->id;
-                $admin->save();
+            // Handle empty string from FormData for primary_admin_id
+            if (isset($validated['primary_admin_id']) && $validated['primary_admin_id'] === '') {
+                $validated['primary_admin_id'] = null;
+            } elseif (isset($validated['primary_admin_id'])) {
+                $validated['primary_admin_id'] = (int) $validated['primary_admin_id'];
             }
-        }
-        
-        // Load primaryAdmin relationship for response
-        $hotel->load('primaryAdmin');
 
-        AuditLogger::logHotelCreated($hotel, auth()->user());
+            // Automatically determine timezone from city and country
+            if (!isset($validated['timezone']) && isset($validated['city']) && isset($validated['country'])) {
+                $validated['timezone'] = TimezoneService::getTimezoneFromLocation($validated['city'], $validated['country']);
+            }
 
-        return new HotelResource($hotel);
+            $hotel = Hotel::create($validated);
+
+            // Sync admin user's hotel_id with hotel's primary_admin_id
+            if ($hotel->primary_admin_id) {
+                $admin = \App\Models\User::query()->where('role', UserRole::ADMIN->value)->lockForUpdate()->find($hotel->primary_admin_id);
+                abort_unless($admin, 422, 'Primary administrator is no longer eligible');
+                if ($admin) {
+                    $admin->hotel_id = $hotel->id;
+                    $admin->save();
+                }
+            }
+
+            // Load primaryAdmin relationship for response
+            $hotel->load('primaryAdmin');
+
+            AuditLogger::logHotelCreated($hotel, auth()->user());
+
+            return new HotelResource($hotel);
+        });
     }
 
     public function show(int $id)
@@ -91,103 +97,110 @@ class HotelController extends Controller
 
     public function update(UpdateHotelRequest $request, int $id)
     {
-        try {
-            $hotel = Hotel::findOrFail($id);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
-            \Log::error('Hotel not found for update', [
-                'hotel_id' => $id,
-                'request_data' => $request->all(),
+        return DB::transaction(function () use ($request, $id) {
+            CurrentWriteAuthority::requireCurrent(request(), lock: true);
+            try {
+                $hotel = Hotel::findOrFail($id);
+            } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+                \Log::error('Hotel not found for update', [
+                    'hotel_id' => $id,
+                    'request_data' => $request->all(),
+                ]);
+
+                return response()->json([
+                    'message' => 'Hotel not found',
+                    'error' => "Hotel with ID {$id} does not exist"
+                ], 404);
+            }
+
+            $original = $hotel->getAttributes();
+
+            $validated = $request->validated();
+
+            // Handle primary_admin_id - check request directly for JSON requests
+            if ($request->has('primary_admin_id')) {
+                $primaryAdminId = $request->input('primary_admin_id');
+                if ($primaryAdminId === '' || $primaryAdminId === null) {
+                    $validated['primary_admin_id'] = null;
+                } else {
+                    // Validate that the user exists and is an admin
+                    $user = \App\Models\User::query()->lockForUpdate()->find($primaryAdminId);
+                    abort_unless($user && $user->role === UserRole::ADMIN, 422, 'Primary administrator is no longer eligible');
+                    if ($user && $user->role === \App\Enums\UserRole::ADMIN) {
+                        $validated['primary_admin_id'] = (int) $primaryAdminId;
+                    }
+                }
+            } elseif (isset($validated['primary_admin_id'])) {
+                // Fallback to validated value if present
+                if ($validated['primary_admin_id'] === '' || $validated['primary_admin_id'] === null) {
+                    $validated['primary_admin_id'] = null;
+                } else {
+                    $validated['primary_admin_id'] = (int) $validated['primary_admin_id'];
+                }
+            }
+
+            // Track the old primary admin before updating
+            $oldPrimaryAdminId = $hotel->primary_admin_id;
+
+            // Automatically determine timezone if city or country changed
+            if ((isset($validated['city']) || isset($validated['country'])) && !isset($validated['timezone'])) {
+                $city = $validated['city'] ?? $hotel->city;
+                $country = $validated['country'] ?? $hotel->country;
+                if ($city && $country) {
+                    $validated['timezone'] = TimezoneService::getTimezoneFromLocation($city, $country);
+                }
+            }
+
+            $changes = array_intersect_key($validated, $original);
+            $hotel->fill($validated);
+            $hotel->save();
+
+            // Sync admin user's hotel_id with hotel's primary_admin_id
+            $newPrimaryAdminId = $hotel->primary_admin_id;
+
+            // If primary admin changed, update the users' hotel_id accordingly
+            if ($oldPrimaryAdminId !== $newPrimaryAdminId) {
+                // Unassign the old primary admin from this hotel (if there was one)
+                if ($oldPrimaryAdminId) {
+                    $oldAdmin = \App\Models\User::find($oldPrimaryAdminId);
+                    if ($oldAdmin && $oldAdmin->hotel_id === $hotel->id) {
+                        $oldAdmin->hotel_id = null;
+                        $oldAdmin->save();
+                    }
+                }
+
+                // Assign the new primary admin to this hotel
+                if ($newPrimaryAdminId) {
+                    $newAdmin = \App\Models\User::query()->where('role', UserRole::ADMIN->value)->lockForUpdate()->find($newPrimaryAdminId);
+                    abort_unless($newAdmin, 422, 'Primary administrator is no longer eligible');
+                    if ($newAdmin) {
+                        $newAdmin->hotel_id = $hotel->id;
+                        $newAdmin->save();
+                    }
+                }
+            }
+
+            // Refresh the hotel from database and reload primaryAdmin relationship
+            $hotel->refresh();
+            $hotel->load('primaryAdmin');
+
+            // Debug log to verify the save
+            \Log::info('Hotel updated', [
+                'hotel_id' => $hotel->id,
+                'primary_admin_id' => $hotel->primary_admin_id,
+                'primary_admin_name' => $hotel->primaryAdmin?->name,
             ]);
-            
-            return response()->json([
-                'message' => 'Hotel not found',
-                'error' => "Hotel with ID {$id} does not exist"
-            ], 404);
-        }
-        
-        $original = $hotel->getAttributes();
 
-        $validated = $request->validated();
+            AuditLogger::logHotelUpdated($hotel, $changes, auth()->user());
 
-        // Handle primary_admin_id - check request directly for JSON requests
-        if ($request->has('primary_admin_id')) {
-            $primaryAdminId = $request->input('primary_admin_id');
-            if ($primaryAdminId === '' || $primaryAdminId === null) {
-                $validated['primary_admin_id'] = null;
-            } else {
-                // Validate that the user exists and is an admin
-                $user = \App\Models\User::find($primaryAdminId);
-                if ($user && $user->role === \App\Enums\UserRole::ADMIN) {
-                    $validated['primary_admin_id'] = (int) $primaryAdminId;
-                }
-            }
-        } elseif (isset($validated['primary_admin_id'])) {
-            // Fallback to validated value if present
-            if ($validated['primary_admin_id'] === '' || $validated['primary_admin_id'] === null) {
-                $validated['primary_admin_id'] = null;
-            } else {
-                $validated['primary_admin_id'] = (int) $validated['primary_admin_id'];
-            }
-        }
-
-        // Track the old primary admin before updating
-        $oldPrimaryAdminId = $hotel->primary_admin_id;
-        
-        // Automatically determine timezone if city or country changed
-        if ((isset($validated['city']) || isset($validated['country'])) && !isset($validated['timezone'])) {
-            $city = $validated['city'] ?? $hotel->city;
-            $country = $validated['country'] ?? $hotel->country;
-            if ($city && $country) {
-                $validated['timezone'] = TimezoneService::getTimezoneFromLocation($city, $country);
-            }
-        }
-        
-        $changes = array_intersect_key($validated, $original);
-        $hotel->fill($validated);
-        $hotel->save();
-        
-        // Sync admin user's hotel_id with hotel's primary_admin_id
-        $newPrimaryAdminId = $hotel->primary_admin_id;
-        
-        // If primary admin changed, update the users' hotel_id accordingly
-        if ($oldPrimaryAdminId !== $newPrimaryAdminId) {
-            // Unassign the old primary admin from this hotel (if there was one)
-            if ($oldPrimaryAdminId) {
-                $oldAdmin = \App\Models\User::find($oldPrimaryAdminId);
-                if ($oldAdmin && $oldAdmin->hotel_id === $hotel->id) {
-                    $oldAdmin->hotel_id = null;
-                    $oldAdmin->save();
-                }
-            }
-            
-            // Assign the new primary admin to this hotel
-            if ($newPrimaryAdminId) {
-                $newAdmin = \App\Models\User::find($newPrimaryAdminId);
-                if ($newAdmin) {
-                    $newAdmin->hotel_id = $hotel->id;
-                    $newAdmin->save();
-                }
-            }
-        }
-        
-        // Refresh the hotel from database and reload primaryAdmin relationship
-        $hotel->refresh();
-        $hotel->load('primaryAdmin');
-        
-        // Debug log to verify the save
-        \Log::info('Hotel updated', [
-            'hotel_id' => $hotel->id,
-            'primary_admin_id' => $hotel->primary_admin_id,
-            'primary_admin_name' => $hotel->primaryAdmin?->name,
-        ]);
-
-        AuditLogger::logHotelUpdated($hotel, $changes, auth()->user());
-
-        return new HotelResource($hotel);
+            return new HotelResource($hotel);
+        });
     }
     
     public function destroy(int $id)
     {
+        CurrentWriteAuthority::requireCurrent(request());
+
         try {
             $hotel = Hotel::with(['rooms', 'settings', 'users'])->findOrFail($id);
             
