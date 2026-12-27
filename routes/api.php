@@ -120,7 +120,7 @@ Route::middleware(['auth:sanctum', 'account.verified'])->group(function () {
 });
 
 // Legacy/admin-scoped routes (kept for compatibility)
-Route::middleware(['auth:sanctum', 'role:admin,superadmin'])->group(function () {
+Route::middleware(['auth:sanctum', 'role:admin,superadmin', 'write.authority'])->group(function () {
     Route::post('/staff', [UserController::class, 'store']);
 });
 
@@ -129,7 +129,7 @@ Route::middleware(['auth:sanctum', 'role:admin,superadmin'])->group(function () 
  * Base: /api/admin/*
  * All routes are hotel-scoped (automatically filtered by authenticated user's hotel_id)
  */
-Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(function () {
+Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin', 'write.authority'])->group(function () {
     // Dashboard
     Route::get('/dashboard/metrics', [AdminDashboardController::class, 'metrics']);
 
@@ -190,7 +190,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(functi
  * Base: /api/manager/*
  * All routes are hotel-scoped to the authenticated manager's hotel_id
  */
-Route::prefix('manager')->middleware(['auth:sanctum', 'role:manager'])->group(function () {
+Route::prefix('manager')->middleware(['auth:sanctum', 'role:manager', 'manager.hotel', 'write.authority'])->group(function () {
     // Dashboard
     Route::get('/dashboard', [ManagerDashboardController::class, 'show']);
 
@@ -230,7 +230,7 @@ Route::prefix('manager')->middleware(['auth:sanctum', 'role:manager'])->group(fu
  * Base: /api/receptionist/*
  * All routes are hotel-scoped to the authenticated receptionist's hotel_id
  */
-Route::prefix('receptionist')->middleware(['auth:sanctum', 'role:receptionist'])->group(function () {
+Route::prefix('receptionist')->middleware(['auth:sanctum', 'role:receptionist', 'write.authority'])->group(function () {
     // Dashboard
     Route::get('/dashboard', [ReceptionistDashboardController::class, 'show']);
 
@@ -259,7 +259,7 @@ Route::prefix('receptionist')->middleware(['auth:sanctum', 'role:receptionist'])
  * Super Admin API
  * Base: /api/super_admin/*
  */
-Route::prefix('super_admin')->middleware(['auth:sanctum', 'role:superadmin'])->group(function () {
+Route::prefix('super_admin')->middleware(['auth:sanctum', 'role:superadmin', 'write.authority'])->group(function () {
     // Dashboard
     Route::get('/dashboard/metrics', [SuperAdminDashboardController::class, 'metrics']);
 

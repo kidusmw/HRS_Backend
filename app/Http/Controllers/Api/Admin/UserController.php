@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\VerificationDelivery;
+use App\Support\CurrentWriteAuthority;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -17,7 +19,7 @@ class UserController extends Controller
     /**
      * Get all staff users for the admin's hotel
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * Returns a paginated list of staff users (receptionist, manager) for the hotel.
      * Excludes admins and clients.
@@ -66,7 +68,7 @@ class UserController extends Controller
     /**
      * Get a specific staff user
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function show(int $id)
     {
@@ -91,77 +93,82 @@ class UserController extends Controller
     /**
      * Create a new staff user
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function store(Request $request)
     {
-        $user = auth()->user();
-        $hotelId = $user->hotel_id;
+        return DB::transaction(function () use ($request) {
+            $user = CurrentWriteAuthority::requireCurrent($request, lock: true);
+            $hotelId = $user->hotel_id;
 
-        if (! $hotelId) {
-            return response()->json([
-                'message' => 'User is not associated with a hotel',
-            ], 400);
-        }
+            if (! $hotelId) {
+                return response()->json([
+                    'message' => 'User is not associated with a hotel',
+                ], 400);
+            }
 
-        // Validate input and restrict to staff roles only
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users,email',
-            'password' => 'nullable|string|min:8',
-            'role' => 'required|string|in:manager,receptionist',
-            'phoneNumber' => 'nullable|string|max:20',
-            'active' => 'sometimes|boolean',
-            'supervisor_id' => [
-                'nullable',
-                'integer',
-                Rule::exists('users', 'id')->where(function ($query) use ($hotelId) {
-                    $query->where('hotel_id', $hotelId)->where('role', UserRole::MANAGER);
-                }),
-            ],
-        ]);
+            // Validate input and restrict to staff roles only
+            $validated = $request->validate([
+                'name' => 'required|string|max:255',
+                'email' => 'required|string|email|max:255|unique:users,email',
+                'password' => 'nullable|string|min:8',
+                'role' => 'required|string|in:manager,receptionist',
+                'phoneNumber' => 'nullable|string|max:20',
+                'active' => 'sometimes|boolean',
+                'supervisor_id' => [
+                    'nullable',
+                    'integer',
+                    Rule::exists('users', 'id')->where(function ($query) use ($hotelId) {
+                        $query->where('hotel_id', $hotelId)->where('role', UserRole::MANAGER);
+                    }),
+                ],
+            ]);
 
-        if ($validated['role'] === 'receptionist' && empty($validated['supervisor_id'])) {
-            return response()->json(['message' => 'Supervisor is required for receptionists'], 422);
-        }
+            if ($validated['role'] === 'receptionist' && (empty($validated['supervisor_id'])
+                || ! User::query()->whereKey($validated['supervisor_id'])
+                    ->where('hotel_id', $hotelId)->where('role', UserRole::MANAGER->value)
+                    ->lockForUpdate()->first())) {
+                return response()->json(['message' => 'Supervisor is required for receptionists'], 422);
+            }
 
-        // Generate password if not provided
-        $password = $validated['password'] ?? Str::random(12);
+            // Generate password if not provided
+            $password = $validated['password'] ?? Str::random(12);
 
-        // Map string input to enum
-        $roleMap = [
-            'manager' => UserRole::MANAGER,
-            'receptionist' => UserRole::RECEPTIONIST,
-        ];
+            // Map string input to enum
+            $roleMap = [
+                'manager' => UserRole::MANAGER,
+                'receptionist' => UserRole::RECEPTIONIST,
+            ];
 
-        $staffUser = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => $password,
-            'role' => $roleMap[$validated['role']],
-            'hotel_id' => $hotelId,
-            'phone_number' => $validated['phoneNumber'] ?? null,
-            'active' => $validated['active'] ?? true,
-            'email_verified_at' => now(),
-            'supervisor_id' => $validated['role'] === 'receptionist'
-                ? ($validated['supervisor_id'] ?? null)
-                : null,
-        ]);
+            $staffUser = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => $password,
+                'role' => $roleMap[$validated['role']],
+                'hotel_id' => $hotelId,
+                'phone_number' => $validated['phoneNumber'] ?? null,
+                'active' => $validated['active'] ?? true,
+                'email_verified_at' => now(),
+                'supervisor_id' => $validated['role'] === 'receptionist'
+                    ? ($validated['supervisor_id'] ?? null)
+                    : null,
+            ]);
 
-        $staffUser->load(['hotel', 'supervisor']);
+            $staffUser->load(['hotel', 'supervisor']);
 
-        return (new UserResource($staffUser))->response()->setStatusCode(201);
+            return (new UserResource($staffUser))->response()->setStatusCode(201);
+        });
     }
 
     /**
      * Update a staff user
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function update(Request $request, int $id)
     {
         $response = DB::transaction(function () use ($request, $id) {
-            $user = auth()->user();
+            $user = CurrentWriteAuthority::requireCurrent(request(), lock: true);
             $hotelId = $user->hotel_id;
 
             if (! $hotelId) {
@@ -193,8 +200,19 @@ class UserController extends Controller
             ]);
 
             $roleForValidation = $validated['role'] ?? $staffUser->role->value;
-            if ($roleForValidation === 'receptionist' && empty($validated['supervisor_id']) && ! $staffUser->supervisor_id) {
-                return response()->json(['message' => 'Supervisor is required for receptionists'], 422);
+            $supervisorId = $validated['supervisor_id'] ?? $staffUser->supervisor_id;
+            if ($roleForValidation === 'receptionist' && (! $supervisorId
+                || (int) $supervisorId === $staffUser->id
+                || ! User::query()->whereKey($supervisorId)
+                    ->where('hotel_id', $hotelId)->where('role', UserRole::MANAGER->value)
+                    ->lockForUpdate()->first())) {
+                return response()->json(['message' => 'A current same-hotel manager is required as supervisor'], 422);
+            }
+
+            if ($staffUser->role === UserRole::MANAGER && $roleForValidation !== UserRole::MANAGER->value
+                && $staffUser->subordinates()->where('role', UserRole::RECEPTIONIST->value)
+                    ->where('hotel_id', $hotelId)->exists()) {
+                return response()->json(['message' => 'Reassign supervised staff before changing this manager role'], 422);
             }
 
             // Update fields
@@ -250,12 +268,12 @@ class UserController extends Controller
     /**
      * Delete a staff user
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function destroy(int $id)
     {
         return DB::transaction(function () use ($id) {
-            $user = auth()->user();
+            $user = CurrentWriteAuthority::requireCurrent(request(), lock: true);
             $hotelId = $user->hotel_id;
 
             if (! $hotelId) {
@@ -268,6 +286,12 @@ class UserController extends Controller
                 ->where('hotel_id', $hotelId)
                 ->whereIn('role', [UserRole::RECEPTIONIST, UserRole::MANAGER])
                 ->lockForUpdate()->firstOrFail();
+
+            if ($staffUser->role === UserRole::MANAGER
+                && $staffUser->subordinates()->where('role', UserRole::RECEPTIONIST->value)
+                    ->where('hotel_id', $hotelId)->exists()) {
+                return response()->json(['message' => 'Reassign supervised staff before deleting this manager'], 422);
+            }
 
             $staffUser->delete();
 

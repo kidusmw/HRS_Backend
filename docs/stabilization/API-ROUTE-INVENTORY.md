@@ -9,10 +9,10 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/auth/google/redirect` | Feature/Auth/GoogleRedirectTest.php |
 | GET | `/api/auth/google/callback` | Feature/Auth/GoogleAuthenticationTest.php (promoted OAuth regressions and same-browser replay) |
 | GET | `/api/system/settings` | Feature/SuperAdmin/SettingsOperationsTest.php |
-| GET | `/api/email/verify/{id}/{hash}` | Feature/Auth/AccountRecoveryTest.php; Feature/Auth/CredentialLifecycleTest.php |
-| POST | `/api/email/verification-notification` | Feature/Auth/CP02IR02SecurityTest.php; Feature/Auth/VerificationResendTest.php (IR02 HTTP positive, denial, throttle and delivery recovery) |
-| POST | `/api/password/forgot` | Feature/Auth/AccountRecoveryTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php |
-| POST | `/api/password/reset` | Feature/Auth/AccountRecoveryTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Concurrency/CredentialRaceTest.php |
+| GET | `/api/email/verify/{id}/{hash}` | Feature/Auth/AccountRecoveryTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/Auth/CP02IR03RecoveryBoundaryTest.php |
+| POST | `/api/email/verification-notification` | Feature/Auth/CP02IR02SecurityTest.php; Feature/Auth/VerificationResendTest.php (IR02 HTTP positive, denial, throttle and delivery recovery); Feature/Auth/CP02IR03RecoveryBoundaryTest.php |
+| POST | `/api/password/forgot` | Feature/Auth/AccountRecoveryTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Feature/Auth/CP02IR03RecoveryBoundaryTest.php |
+| POST | `/api/password/reset` | Feature/Auth/AccountRecoveryTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Concurrency/CredentialRaceTest.php; Feature/Auth/CP02IR03RecoveryBoundaryTest.php |
 | GET | `/api/customer/hotels` | Feature/Customer/PublicHotelTest.php |
 | GET | `/api/customer/hotels/{id}` | Feature/Customer/PublicHotelTest.php |
 | GET | `/api/customer/hotels/{hotelId}/reviews` | Feature/Customer/HotelReviewTest.php |
@@ -33,11 +33,11 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | POST | `/api/customer/reviews` | Feature/Customer/HotelReviewTest.php |
 | POST | `/api/staff` | Feature/Auth/RoleAccessTest.php |
 | GET | `/api/admin/dashboard/metrics` | Feature/Reports/RoleDashboardTest.php |
-| GET | `/api/admin/users` | Feature/Admin/StaffManagementTest.php |
-| POST | `/api/admin/users` | Feature/Admin/StaffManagementTest.php |
-| GET | `/api/admin/users/{id}` | Feature/Admin/StaffManagementTest.php (HTTP positive); Feature/Auth/RoleAccessTest.php (foreign denial) |
-| PUT | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive, revocation and rollback) |
-| DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive and recovery reassignment) |
+| GET | `/api/admin/users` | Feature/Admin/StaffManagementTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| POST | `/api/admin/users` | Feature/Admin/StaffManagementTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
+| GET | `/api/admin/users/{id}` | Feature/Admin/StaffManagementTest.php (HTTP positive); Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Manager/CP02IR03TenantIsolationTest.php |
+| PUT | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive, revocation and rollback); Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
+| DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive and recovery reassignment); Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
 | GET | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | POST | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | GET | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial only) |
@@ -45,8 +45,8 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | DELETE | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial and confirmed protection only); Regression/RoomHistoryDefectsTest.php (pending CI retention invariant) |
 | GET | `/api/admin/payments` | Feature/Admin/PaymentIsolationTest.php |
 | GET | `/api/admin/payments/{id}` | Feature/Admin/PaymentIsolationTest.php |
-| GET | `/api/admin/logs` | Feature/Admin/AuditLogIsolationTest.php |
-| GET | `/api/admin/logs/{id}` | Feature/Admin/AuditLogIsolationTest.php |
+| GET | `/api/admin/logs` | Feature/Admin/AuditLogIsolationTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
+| GET | `/api/admin/logs/{id}` | Feature/Admin/AuditLogIsolationTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
 | GET | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
 | POST | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
 | GET | `/api/admin/backups/{id}/download` | Feature/Admin/HotelBackupTest.php |
@@ -62,21 +62,21 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | PUT | `/api/admin/settings` | Feature/Admin/HotelSettingsTest.php; Regression/ManagerAndSettingsDefectsTest.php |
 | GET | `/api/admin/hotel-logo` | Feature/Admin/MediaManagementTest.php |
 | POST | `/api/admin/hotel-logo` | Feature/Admin/MediaManagementTest.php |
-| GET | `/api/admin/notifications` | Feature/Admin/NotificationIsolationTest.php |
-| PATCH | `/api/admin/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php |
-| GET | `/api/manager/dashboard` | Feature/Reports/RoleDashboardTest.php |
-| GET | `/api/manager/employees` | Feature/Manager/HotelOperationsTest.php |
-| GET | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php |
-| POST | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php |
-| GET | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php |
-| POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Regression/ManagerAndSettingsDefectsTest.php |
-| GET | `/api/manager/alerts` | Feature/Manager/AlertActivityTest.php |
-| GET | `/api/manager/bookings` | Feature/Manager/HotelOperationsTest.php |
-| GET | `/api/manager/reports` | Feature/Reports/HotelReportTest.php |
-| GET | `/api/manager/occupancy` | Feature/Manager/HotelOperationsTest.php |
-| GET | `/api/manager/notifications` | Feature/Admin/NotificationIsolationTest.php |
-| PATCH | `/api/manager/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php |
-| GET | `/api/manager/activities` | Feature/Manager/AlertActivityTest.php |
+| GET | `/api/admin/notifications` | Feature/Admin/NotificationIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
+| PATCH | `/api/admin/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
+| GET | `/api/manager/dashboard` | Feature/Reports/RoleDashboardTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/employees` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| POST | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
+| POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Regression/ManagerAndSettingsDefectsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/alerts` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/bookings` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/reports` | Feature/Reports/HotelReportTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/occupancy` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/notifications` | Feature/Admin/NotificationIsolationTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| PATCH | `/api/manager/notifications/{id}/read` | Feature/Admin/NotificationIsolationTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| GET | `/api/manager/activities` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
 | GET | `/api/receptionist/dashboard` | Feature/Reports/RoleDashboardTest.php |
 | GET | `/api/receptionist/rooms` | Feature/Receptionist/RoomOperationsTest.php |
 | GET | `/api/receptionist/rooms/available` | Feature/Receptionist/RoomOperationsTest.php |
@@ -92,20 +92,20 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/receptionist/reports` | Feature/Reports/HotelReportTest.php |
 | GET | `/api/super_admin/dashboard/metrics` | Feature/SuperAdmin/DashboardTest.php |
 | GET | `/api/super_admin/users` | Feature/SuperAdmin/UserControllerTest.php |
-| POST | `/api/super_admin/users` | Feature/SuperAdmin/UserControllerTest.php |
+| POST | `/api/super_admin/users` | Feature/SuperAdmin/UserControllerTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
 | GET | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
-| PUT | `/api/super_admin/users/{id}` | Feature/SuperAdmin/UserControllerTest.php; Feature/SuperAdmin/UserUpdateIntegrityTest.php; Feature/Auth/CredentialLifecycleTest.php |
-| PATCH | `/api/super_admin/users/{id}/activate` | Feature/SuperAdmin/UserControllerTest.php |
-| PATCH | `/api/super_admin/users/{id}/deactivate` | Feature/SuperAdmin/UserControllerTest.php |
-| POST | `/api/super_admin/users/{id}/reset-password` | Feature/SuperAdmin/UserControllerTest.php; Feature/SuperAdmin/PasswordResetSecurityTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Concurrency/CredentialRaceTest.php |
-| DELETE | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Auth/CredentialLifecycleTest.php |
+| PUT | `/api/super_admin/users/{id}` | Feature/SuperAdmin/UserControllerTest.php; Feature/SuperAdmin/UserUpdateIntegrityTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
+| PATCH | `/api/super_admin/users/{id}/activate` | Feature/SuperAdmin/UserControllerTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php |
+| PATCH | `/api/super_admin/users/{id}/deactivate` | Feature/SuperAdmin/UserControllerTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php |
+| POST | `/api/super_admin/users/{id}/reset-password` | Feature/SuperAdmin/UserControllerTest.php; Feature/SuperAdmin/PasswordResetSecurityTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Concurrency/CredentialRaceTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php |
+| DELETE | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
 | GET | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php |
-| POST | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php |
+| POST | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
 | GET | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
-| PUT | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php |
-| DELETE | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Regression/KnownDataIntegrityDefectsTest.php (delete) |
-| GET | `/api/super_admin/logs` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
-| GET | `/api/super_admin/logs/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
+| PUT | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
+| DELETE | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Regression/KnownDataIntegrityDefectsTest.php (delete); Feature/Admin/CP02IR03WriteBoundaryTest.php |
+| GET | `/api/super_admin/logs` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
+| GET | `/api/super_admin/logs/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
 | POST | `/api/super_admin/backups/full` | Feature/SuperAdmin/BackupAuthorizationTest.php (HTTP denial only); Support/create-application-archive.php (service-level positive, not HTTP) |
 | POST | `/api/super_admin/backups/hotel/{hotelId}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
 | GET | `/api/super_admin/backups` | Feature/SuperAdmin/BackupAuthorizationTest.php (HTTP denial only) |

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\NotificationRead;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
@@ -16,24 +17,11 @@ class NotificationController extends Controller
         $hotelId = $user->hotel_id;
 
         // Ensure admin has a hotel scope
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json(['data' => []]);
         }
 
-        $auditLogs = AuditLog::with(['user', 'hotel'])
-            ->where('hotel_id', $hotelId)
-            ->whereIn('action', [
-                'backup.completed',
-                'backup.started',
-                'user.created',
-                'user.activated',
-                'user.deactivated',
-                'hotel.updated',
-                'settings.system.updated',
-                'User Activated',
-                'User Deactivated',
-                'System Settings Updated',
-            ])
+        $auditLogs = $this->visibleNotifications((int) $hotelId)->with('hotel')
             ->orderBy('timestamp', 'desc')
             ->limit($limit * 2)
             ->get();
@@ -45,7 +33,7 @@ class NotificationController extends Controller
         $notifications = [];
         foreach ($auditLogs as $log) {
             $message = $this->formatNotificationMessage($log);
-            if (!$message) {
+            if (! $message) {
                 continue;
             }
 
@@ -68,9 +56,9 @@ class NotificationController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        $auditLog = AuditLog::where('id', $id)
-            ->where('hotel_id', $hotelId)
-            ->firstOrFail();
+        abort_unless($hotelId, 403, 'User is not associated with a hotel');
+
+        $auditLog = $this->visibleNotifications((int) $hotelId)->findOrFail($id);
 
         NotificationRead::firstOrCreate([
             'user_id' => $user->id,
@@ -80,12 +68,31 @@ class NotificationController extends Controller
         return response()->json(['message' => 'Notification marked as read']);
     }
 
+    private function visibleNotifications(int $hotelId): Builder
+    {
+        return AuditLog::query()
+            ->whereNotNull('hotel_id')
+            ->where('hotel_id', $hotelId)
+            ->whereIn('action', [
+                'backup.completed',
+                'backup.started',
+                'user.created',
+                'user.activated',
+                'user.deactivated',
+                'hotel.updated',
+                'settings.system.updated',
+                'User Activated',
+                'User Deactivated',
+                'System Settings Updated',
+            ]);
+    }
+
     private function formatNotificationMessage(AuditLog $log): ?string
     {
         $action = $log->action;
         $meta = $log->meta ?? [];
 
-        return match(true) {
+        return match (true) {
             str_contains($action, 'backup.completed') => 'Hotel backup completed successfully',
             str_contains($action, 'backup.started') => 'Hotel backup started',
             str_contains($action, 'user.created') => isset($meta['user_name'])
@@ -105,7 +112,7 @@ class NotificationController extends Controller
 
     private function getNotificationType(string $action): string
     {
-        return match(true) {
+        return match (true) {
             str_contains($action, 'backup') => 'backup',
             str_contains($action, 'user') => 'user',
             str_contains($action, 'hotel') => 'hotel',
@@ -114,4 +121,3 @@ class NotificationController extends Controller
         };
     }
 }
-

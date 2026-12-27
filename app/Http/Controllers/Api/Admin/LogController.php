@@ -2,19 +2,22 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\AuditLog;
-use App\Http\Resources\AuditLogResource;
 use App\Enums\UserRole;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\AuditLogResource;
+use App\Models\AuditLog;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class LogController extends Controller
 {
     /**
      * Get all audit logs for the admin's hotel
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
-     * 
+     *
+     * @return JsonResponse
+     *
      * Returns a paginated list of audit logs for the hotel.
      * Supports filtering by user, action, and date range.
      * All logs are automatically filtered to the admin's hotel.
@@ -24,22 +27,13 @@ class LogController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
-        // Start query with hotel scope - only logs for this hotel
-        // Explicitly ensure hotel_id is not null and matches the admin's hotel
-        // Exclude logs from super admin users - only show logs from hotel staff
-        $query = AuditLog::whereNotNull('hotel_id')
-            ->where('hotel_id', (int) $hotelId)
-            ->whereHas('user', function ($q) {
-                // Only show logs from hotel staff - exclude super admin users
-                $q->where('role', '!=', UserRole::SUPERADMIN->value);
-            })
-            ->with(['user', 'hotel']);
+        $query = $this->visibleLogs((int) $hotelId);
 
         // Filter by user
         if ($userId = $request->integer('userId')) {
@@ -59,7 +53,7 @@ class LogController extends Controller
         if ($to = $request->date('to')) {
             // Add time to end of day for inclusive date range
             // Carbon is a library for working with dates and times in PHP
-            $toDate = \Carbon\Carbon::parse($to)->endOfDay();
+            $toDate = Carbon::parse($to)->endOfDay();
             $query->where('timestamp', '<=', $toDate);
         }
 
@@ -72,9 +66,9 @@ class LogController extends Controller
 
     /**
      * Get a specific audit log by ID
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
-     * 
+     *
+     * @return JsonResponse
+     *
      * Returns a single audit log entry.
      * Validates that the log belongs to the admin's hotel.
      */
@@ -83,20 +77,24 @@ class LogController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
-        // Get log and ensure it belongs to the admin's hotel
-        // Explicitly ensure hotel_id is not null and matches the admin's hotel
-        $log = AuditLog::whereNotNull('hotel_id')
-            ->where('hotel_id', (int) $hotelId)
-            ->with(['user', 'hotel'])
-            ->findOrFail($id);
+        $log = $this->visibleLogs((int) $hotelId)->findOrFail($id);
 
         return new AuditLogResource($log);
     }
-}
 
+    /** Use exactly the same authorization predicate for list and detail. */
+    private function visibleLogs(int $hotelId): Builder
+    {
+        return AuditLog::query()
+            ->whereNotNull('hotel_id')
+            ->where('hotel_id', $hotelId)
+            ->whereHas('user', fn ($query) => $query->where('role', '!=', UserRole::SUPERADMIN->value))
+            ->with(['user' => fn ($query) => $query->where('hotel_id', $hotelId), 'hotel']);
+    }
+}

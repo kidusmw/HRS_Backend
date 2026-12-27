@@ -2,14 +2,14 @@
 
 namespace App\Http\Controllers\Api\Manager;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
-use App\Models\User;
 use App\Models\AuditLog;
-use App\Enums\UserRole;
+use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Carbon\Carbon;
 
 class AttendanceController extends Controller
 {
@@ -26,7 +26,7 @@ class AttendanceController extends Controller
         // The frontend will filter by supervision if needed
         $receptionistsQuery = User::where('hotel_id', $hotelId)
             ->where('role', UserRole::RECEPTIONIST->value);
-        
+
         // Optionally filter by supervisor_id if provided, but show all by default
         // This allows managers to see all receptionists in their hotel
 
@@ -41,6 +41,7 @@ class AttendanceController extends Controller
         foreach ($receptionists as $receptionist) {
             // Check if there's an existing attendance record for this date
             $existingRecord = AttendanceRecord::where('user_id', $receptionist->id)
+                ->where('hotel_id', $hotelId)
                 ->whereDate('date', $date->toDateString())
                 ->first();
 
@@ -50,6 +51,7 @@ class AttendanceController extends Controller
             } else {
                 // Calculate attendance based on login time from audit logs
                 $loginLog = AuditLog::where('user_id', $receptionist->id)
+                    ->where('hotel_id', $hotelId)
                     ->where('action', 'user.login')
                     ->whereDate('timestamp', $date->toDateString())
                     ->orderBy('timestamp', 'asc')
@@ -86,7 +88,7 @@ class AttendanceController extends Controller
                     ],
                     [
                         'status' => $status,
-                        'note' => $loginTime ? "Auto-calculated from login time: " . $loginTime->format('H:i') : 'No login recorded',
+                        'note' => $loginTime ? 'Auto-calculated from login time: '.$loginTime->format('H:i') : 'No login recorded',
                     ]
                 );
 
@@ -97,7 +99,9 @@ class AttendanceController extends Controller
         // Load user relationships and transform to match frontend expectations
         $transformedRecords = [];
         foreach ($attendanceRecords as $record) {
-            $record->load('user');
+            $record->load(['user' => fn ($query) => $query
+                ->where('hotel_id', $hotelId)
+                ->where('role', UserRole::RECEPTIONIST->value)]);
             $transformedRecords[] = [
                 'id' => $record->id,
                 'employeeId' => $record->user_id, // Frontend expects employeeId
@@ -160,4 +164,3 @@ class AttendanceController extends Controller
         return response()->json(['data' => $record], 201);
     }
 }
-
