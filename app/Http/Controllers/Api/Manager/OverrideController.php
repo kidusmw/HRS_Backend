@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\ReservationOverride;
 use App\Services\AuditLogger;
+use App\Support\BookingInventory;
 use App\Support\CurrentWriteAuthority;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -65,6 +66,15 @@ class OverrideController extends Controller
             }
 
             $oldStatus = $reservation->status;
+
+            if (in_array($data['new_status'], BookingInventory::ACTIVE_STATUSES, true)
+                && BookingInventory::hasConflictingReservation($reservation)) {
+                return response()->json(['message' => 'Room is already booked for the selected dates'], 422);
+            }
+
+            if ($data['new_status'] === 'checked_in' && ! BookingInventory::canCheckIn($reservation)) {
+                return response()->json(['message' => 'Room is not available for check-in'], 422);
+            }
 
             // Actually update the reservation status
             $reservation->status = $data['new_status'];

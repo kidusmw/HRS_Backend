@@ -13,6 +13,7 @@ use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\BookingInventory;
 use App\Support\CurrentWriteAuthority;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -547,6 +548,10 @@ class ReservationController extends Controller
                 return response()->json([
                     'message' => 'Cannot check in before the check-in date',
                 ], 422);
+            }
+
+            if (! BookingInventory::canCheckIn($reservation)) {
+                return response()->json(['message' => 'Room is not available for check-in'], 422);
             }
 
             $reservation->status = 'checked_in';
