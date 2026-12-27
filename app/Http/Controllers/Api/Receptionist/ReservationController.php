@@ -54,7 +54,12 @@ class ReservationController extends Controller
         $search = $request->input('search');
 
         $query = Reservation::query()
-            ->with(['room', 'user', 'payments'])
+            ->with([
+                'room',
+                'user',
+                // Keep provider and reconciliation evidence out of operational responses.
+                'payments:id,reservation_id,reservation_intent_id,amount,currency,method,status,transaction_reference,collected_by,paid_at,created_at,updated_at',
+            ])
             ->whereHas('room', function ($q) use ($hotelId) {
                 $q->where('hotel_id', $hotelId);
             });
