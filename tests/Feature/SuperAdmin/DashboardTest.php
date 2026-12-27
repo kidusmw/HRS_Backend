@@ -1,10 +1,10 @@
 <?php
 
-use App\Models\User;
-use App\Models\Hotel;
-use App\Models\Room;
-use App\Models\Reservation;
 use App\Enums\UserRole;
+use App\Models\Hotel;
+use App\Models\Reservation;
+use App\Models\Room;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);

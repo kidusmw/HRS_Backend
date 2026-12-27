@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Receptionist;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
+use App\Enums\RoomStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
@@ -13,6 +14,7 @@ use App\Models\Room;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -23,7 +25,7 @@ class ReservationController extends Controller
     /**
      * Get all reservations for the receptionist's hotel
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function index(Request $request)
     {
@@ -103,7 +105,7 @@ class ReservationController extends Controller
     /**
      * Create a walk-in reservation
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function store(Request $request)
     {
@@ -172,7 +174,7 @@ class ReservationController extends Controller
         }
 
         // Check if room is available
-        if ($room->status !== \App\Enums\RoomStatus::AVAILABLE) {
+        if ($room->status !== RoomStatus::AVAILABLE) {
             Log::warning('Receptionist attempted walk-in reservation for unavailable room', [
                 'receptionist_id' => $receptionist->id,
                 'hotel_id' => $hotelId,
@@ -336,7 +338,7 @@ class ReservationController extends Controller
     /**
      * Confirm a pending reservation
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function confirm(Request $request, int $id)
     {
@@ -405,7 +407,7 @@ class ReservationController extends Controller
     /**
      * Cancel a reservation
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function cancel(Request $request, int $id)
     {
@@ -474,7 +476,7 @@ class ReservationController extends Controller
     /**
      * Check-in a guest
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function checkIn(Request $request, int $id)
     {
@@ -532,7 +534,7 @@ class ReservationController extends Controller
         $room = $reservation->room;
         if ($room) {
             $oldRoomStatus = $room->status?->value ?? 'available';
-            $room->status = \App\Enums\RoomStatus::OCCUPIED;
+            $room->status = RoomStatus::OCCUPIED;
             $room->save();
 
             Log::info('Room status updated during check-in', [
@@ -573,7 +575,7 @@ class ReservationController extends Controller
     /**
      * Check-out a guest
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function checkOut(Request $request, int $id)
     {
@@ -628,8 +630,8 @@ class ReservationController extends Controller
             // If there are other active reservations, keep room as occupied
             // Otherwise, set to maintenance (staff will mark it available after cleaning)
             $room->status = $hasOtherActiveReservations
-                ? \App\Enums\RoomStatus::OCCUPIED
-                : \App\Enums\RoomStatus::MAINTENANCE;
+                ? RoomStatus::OCCUPIED
+                : RoomStatus::MAINTENANCE;
             $room->save();
 
             Log::info('Room status updated during check-out', [

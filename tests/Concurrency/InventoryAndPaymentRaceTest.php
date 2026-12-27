@@ -5,6 +5,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
 use App\Enums\RoomStatus;
 use App\Enums\UserRole;
+use App\Exceptions\Payments\PaymentNotCompletedException;
 use App\Models\Hotel;
 use App\Models\Payment;
 use App\Models\Reservation;
@@ -43,6 +44,7 @@ afterEach(function () {
 function hrsRaceWalkin($test, string $worker): array
 {
     $actor = User::factory()->create(['hotel_id' => $test->hotel->id, 'role' => UserRole::RECEPTIONIST]);
+
     return ['kind' => 'walkin', 'barrier' => 'overlap', 'token' => $actor->createToken('test')->plainTextToken,
         'payload' => ['guestName' => "Guest $worker", 'guestEmail' => "race-$worker@example.test",
             'roomNumber' => $test->room->id, 'checkIn' => $test->start, 'checkOut' => $test->end, 'paymentMethod' => 'cash']];
@@ -56,6 +58,7 @@ function hrsRaceOnline($test, string $ref, string $barrier): array
         'currency' => 'ETB', 'status' => 'pending', 'expires_at' => now()->addHour()]);
     $payment = Payment::create(['reservation_intent_id' => $intent->id, 'amount' => 200, 'currency' => 'ETB',
         'method' => PaymentMethod::CHAPA, 'status' => PaymentTransactionStatus::INITIATED, 'transaction_reference' => $ref]);
+
     return [['kind' => 'webhook', 'barrier' => $barrier, 'ref' => $ref], $payment];
 }
 
@@ -93,6 +96,7 @@ function hrsRunRace($test, array $a, array $b): array
     }
     // Retain structured race diagnostics even on a passing schedule.
     fwrite(STDERR, 'RACE DIAGNOSTICS '.json_encode($results, JSON_THROW_ON_ERROR).PHP_EOL);
+
     return $results;
 }
 
@@ -118,6 +122,7 @@ function hrsRaceProviderCalls($test, string $operation): int
             $count += count(file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES));
         }
     }
+
     return $count;
 }
 
@@ -178,7 +183,7 @@ it('T03 never calls the external refund twice for the same payment', function ()
     $this->assertGreaterThanOrEqual(1, collect($results)->where('status', 200)->count());
     foreach ($results as $result) {
         if (isset($result['error'])) {
-            $this->assertSame(\App\Exceptions\Payments\PaymentNotCompletedException::class, $result['error'], json_encode($result));
+            $this->assertSame(PaymentNotCompletedException::class, $result['error'], json_encode($result));
             $this->assertSame('Payment must be completed before it can be refunded', $result['message']);
         } else {
             $this->assertSame(200, $result['status'], json_encode($result));
@@ -364,7 +369,7 @@ it('T03 preserves a committed refund claim after process termination at the POST
     $second = hrsRefundProcess($this, $payment, 'b', null);
     $second->mustRun();
     $result = json_decode($second->getOutput(), true, 512, JSON_THROW_ON_ERROR);
-    expect($result['error'] ?? null)->toBe(\App\Exceptions\Payments\PaymentNotCompletedException::class)
+    expect($result['error'] ?? null)->toBe(PaymentNotCompletedException::class)
         ->and(hrsRaceProviderCalls($this, 'refund'))->toBe(1)
         ->and(hrsRaceProviderCalls($this, 'refund-verify'))->toBe(0)
         ->and($payment->fresh()->meta['refund_claim'])->toBe($claim)

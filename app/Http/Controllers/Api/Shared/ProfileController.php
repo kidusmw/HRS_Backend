@@ -8,13 +8,13 @@ use App\Http\Requests\Profile\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\VerificationDelivery;
+use App\Support\CurrentWriteAuthority;
 use App\Support\Media;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Laravel\Sanctum\PersonalAccessToken;
 
 class ProfileController extends Controller
 {
@@ -116,16 +116,6 @@ class ProfileController extends Controller
 
     private function lockedCurrentAccount(Request $request): User
     {
-        $principal = $request->user();
-        $user = User::query()->lockForUpdate()->findOrFail($principal->id);
-        abort_unless($user->active && $user->hasVerifiedEmail(), 403);
-
-        if ($request->headers->has('Authorization')) {
-            $token = $principal->currentAccessToken();
-            abort_unless($token instanceof PersonalAccessToken
-                && $user->tokens()->whereKey($token->getKey())->exists(), 401);
-        }
-
-        return $user;
+        return CurrentWriteAuthority::requireCurrent($request, lock: true);
     }
 }
