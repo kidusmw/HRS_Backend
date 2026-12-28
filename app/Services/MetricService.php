@@ -47,15 +47,15 @@ class MetricService
         $occupiedRooms = Reservation::where(function ($query) use ($today) {
             // Currently checked-in guests (always count as occupied)
             $query->where('status', 'checked_in')
-                  // OR confirmed reservations that are currently active
-                  ->orWhere(function ($q) use ($today) {
+                    // OR confirmed reservations that are currently active
+                    ->orWhere(function ($q) use ($today) {
                       $q->where('status', 'confirmed')
                         ->whereDate('check_in', '<=', $today)
                         ->whereDate('check_out', '>=', $today);
                   });
         })
-        ->distinct('room_id')
-        ->count('room_id');
+            ->distinct('room_id')
+            ->count('room_id');
 
         // Calculate available rooms
         // A room is available only if:
@@ -64,16 +64,16 @@ class MetricService
         $roomsWithActiveReservations = Reservation::where(function ($query) use ($today) {
             // Currently checked-in guests
             $query->where('status', 'checked_in')
-                  // OR confirmed reservations that are currently active
-                  ->orWhere(function ($q) use ($today) {
+                    // OR confirmed reservations that are currently active
+                    ->orWhere(function ($q) use ($today) {
                       $q->where('status', 'confirmed')
                         ->whereDate('check_in', '<=', $today)
                         ->whereDate('check_out', '>=', $today);
                   });
         })
-        ->pluck('room_id')
-        ->unique()
-        ->toArray();
+            ->pluck('room_id')
+            ->unique()
+            ->toArray();
 
         $availableRooms = Room::where('status', RoomStatus::AVAILABLE)
             ->whereNotIn('id', $roomsWithActiveReservations)
@@ -175,16 +175,16 @@ class MetricService
                         // Case 1: Reservation starts in this month
                         // Use whereDate for accurate date-only comparisons
                         $q->whereDate('check_in', '>=', $monthStartDay)
-                          ->whereDate('check_in', '<=', $monthEndDay);
+                            ->whereDate('check_in', '<=', $monthEndDay);
                     })->orWhere(function ($q) use ($monthStartDay, $monthEndDay) {
                         // Case 2: Reservation ends in this month
                         $q->whereDate('check_out', '>=', $monthStartDay)
-                          ->whereDate('check_out', '<=', $monthEndDay);
+                            ->whereDate('check_out', '<=', $monthEndDay);
                     })->orWhere(function ($q) use ($monthStartDay, $monthEndDay) {
                         // Case 3: Reservation spans the entire month
                         // (starts before or on month start, ends after or on month end)
                         $q->whereDate('check_in', '<=', $monthStartDay)
-                          ->whereDate('check_out', '>=', $monthEndDay);
+                            ->whereDate('check_out', '>=', $monthEndDay);
                     });
                 })
                 ->distinct('room_id')

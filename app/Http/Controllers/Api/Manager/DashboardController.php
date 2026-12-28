@@ -25,6 +25,7 @@ class DashboardController extends Controller
                 'manager_id' => $manager->id,
                 'manager_email' => $manager->email,
             ]);
+
             return response()->json([
                 'kpis' => [
                     'occupancyPct' => 0,

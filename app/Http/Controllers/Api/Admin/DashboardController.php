@@ -42,18 +42,18 @@ class DashboardController extends Controller
         $occupiedRooms = Reservation::whereHas('room', function ($query) use ($hotelId) {
             $query->where('hotel_id', $hotelId);
         })
-        ->where(function ($query) {
-            // Currently checked-in guests
-            $query->where('status', 'checked_in')
-                  // OR confirmed reservations that are currently active (check-in <= today <= check-out)
-                  ->orWhere(function ($q) {
-                      $q->where('status', 'confirmed')
-                        ->where('check_in', '<=', now())
-                        ->where('check_out', '>=', now());
-                  });
-        })
-        ->distinct('room_id')
-        ->count('room_id');
+            ->where(function ($query) {
+                // Currently checked-in guests
+                $query->where('status', 'checked_in')
+                        // OR confirmed reservations that are currently active (check-in <= today <= check-out)
+                        ->orWhere(function ($q) {
+                          $q->where('status', 'confirmed')
+                            ->where('check_in', '<=', now())
+                            ->where('check_out', '>=', now());
+                      });
+            })
+            ->distinct('room_id')
+            ->count('room_id');
 
         // Available rooms: rooms with status = 'available' that are NOT reserved/occupied
         // A room is available for booking only if:
@@ -62,19 +62,19 @@ class DashboardController extends Controller
         $roomsWithActiveReservations = Reservation::whereHas('room', function ($query) use ($hotelId) {
             $query->where('hotel_id', $hotelId);
         })
-        ->where(function ($query) {
-            // Currently checked-in guests
-            $query->where('status', 'checked_in')
-                  // OR confirmed reservations that are currently active (check-in <= today <= check-out)
-                  ->orWhere(function ($q) {
-                      $q->where('status', 'confirmed')
-                        ->where('check_in', '<=', now())
-                        ->where('check_out', '>=', now());
-                  });
-        })
-        ->pluck('room_id')
-        ->unique()
-        ->toArray();
+            ->where(function ($query) {
+                // Currently checked-in guests
+                $query->where('status', 'checked_in')
+                        // OR confirmed reservations that are currently active (check-in <= today <= check-out)
+                        ->orWhere(function ($q) {
+                          $q->where('status', 'confirmed')
+                            ->where('check_in', '<=', now())
+                            ->where('check_out', '>=', now());
+                      });
+            })
+            ->pluck('room_id')
+            ->unique()
+            ->toArray();
 
         $availableRooms = Room::where('hotel_id', $hotelId)
             ->where('status', RoomStatus::AVAILABLE)
@@ -89,22 +89,22 @@ class DashboardController extends Controller
         $lastMonthOccupiedRooms = Reservation::whereHas('room', function ($query) use ($hotelId) {
             $query->where('hotel_id', $hotelId);
         })
-        ->where(function ($query) use ($sameDayLastMonth) {
-            // Calculate occupancy for the same day last month using the same logic
-            $query->where(function ($q) use ($sameDayLastMonth) {
-                // Checked-in guests on that day
-                $q->where('status', 'checked_in')
-                  ->where('check_in', '<=', $sameDayLastMonth)
-                  ->where('check_out', '>=', $sameDayLastMonth);
-            })->orWhere(function ($q) use ($sameDayLastMonth) {
-                // Confirmed reservations active on that day
-                $q->where('status', 'confirmed')
-                  ->where('check_in', '<=', $sameDayLastMonth)
-                  ->where('check_out', '>=', $sameDayLastMonth);
-            });
-        })
-        ->distinct('room_id')
-        ->count('room_id');
+            ->where(function ($query) use ($sameDayLastMonth) {
+                // Calculate occupancy for the same day last month using the same logic
+                $query->where(function ($q) use ($sameDayLastMonth) {
+                    // Checked-in guests on that day
+                    $q->where('status', 'checked_in')
+                        ->where('check_in', '<=', $sameDayLastMonth)
+                        ->where('check_out', '>=', $sameDayLastMonth);
+                })->orWhere(function ($q) use ($sameDayLastMonth) {
+                    // Confirmed reservations active on that day
+                    $q->where('status', 'confirmed')
+                        ->where('check_in', '<=', $sameDayLastMonth)
+                        ->where('check_out', '>=', $sameDayLastMonth);
+                });
+            })
+            ->distinct('room_id')
+            ->count('room_id');
 
         $lastMonthOccupancyPct = $totalRooms > 0 ? round(($lastMonthOccupiedRooms / $totalRooms) * 100, 1) : 0;
 
@@ -118,23 +118,23 @@ class DashboardController extends Controller
         $activeReservationsToday = Reservation::whereHas('room', function ($query) use ($hotelId) {
             $query->where('hotel_id', $hotelId);
         })
-        ->where(function ($query) {
-            $query->where('status', 'checked_in')
-                  ->orWhere(function ($q) {
-                      $q->where('status', 'confirmed')
-                        ->where('check_in', '<=', now())
-                        ->where('check_out', '>=', now());
-                  });
-        })
-        ->count();
+            ->where(function ($query) {
+                $query->where('status', 'checked_in')
+                        ->orWhere(function ($q) {
+                          $q->where('status', 'confirmed')
+                            ->where('check_in', '<=', now())
+                            ->where('check_out', '>=', now());
+                      });
+            })
+            ->count();
 
         // Upcoming check-ins (reservations with check_in date today or in the next 7 days)
         $upcomingCheckins = Reservation::whereHas('room', function ($query) use ($hotelId) {
             $query->where('hotel_id', $hotelId);
         })
-        ->where('status', 'confirmed')
-        ->whereBetween('check_in', [now()->startOfDay(), now()->addDays(7)->endOfDay()])
-        ->count();
+            ->where('status', 'confirmed')
+            ->whereBetween('check_in', [now()->startOfDay(), now()->addDays(7)->endOfDay()])
+            ->count();
 
         // Reuse the current month's booked revenue from the same trend calculation.
         $revenueTrends = $this->getRevenueTrends($hotelId);
@@ -177,8 +177,8 @@ class DashboardController extends Controller
             $bookings = Reservation::whereHas('room', function ($query) use ($hotelId) {
                 $query->where('hotel_id', $hotelId);
             })
-            ->whereBetween('created_at', [$monthStart, $monthEnd])
-            ->count();
+                ->whereBetween('created_at', [$monthStart, $monthEnd])
+                ->count();
 
             $months[] = [
                 'month' => $monthStart->format('M'),
@@ -215,27 +215,27 @@ class DashboardController extends Controller
             $occupiedRooms = Reservation::whereHas('room', function ($query) use ($hotelId) {
                 $query->where('hotel_id', $hotelId);
             })
-            ->where(function ($query) use ($currentWeekStart, $weekEnd) {
-                // Checked-in guests (always count as occupied)
-                $query->where('status', 'checked_in')
-                      // OR confirmed reservations that overlap with this week
-                      ->orWhere(function ($q) use ($currentWeekStart, $weekEnd) {
-                          $q->where('status', 'confirmed')
-                            ->where(function ($subQ) use ($currentWeekStart, $weekEnd) {
-                                // Reservation starts in this week
-                                $subQ->whereBetween('check_in', [$currentWeekStart, $weekEnd])
-                                     // OR reservation ends in this week
-                                     ->orWhereBetween('check_out', [$currentWeekStart, $weekEnd])
-                                     // OR reservation spans the entire week
-                                     ->orWhere(function ($spanQ) use ($currentWeekStart, $weekEnd) {
-                                         $spanQ->where('check_in', '<=', $currentWeekStart)
-                                               ->where('check_out', '>=', $weekEnd);
-                                     });
-                            });
-                      });
-            })
-            ->distinct('room_id')
-            ->count('room_id');
+                ->where(function ($query) use ($currentWeekStart, $weekEnd) {
+                    // Checked-in guests (always count as occupied)
+                    $query->where('status', 'checked_in')
+                            // OR confirmed reservations that overlap with this week
+                            ->orWhere(function ($q) use ($currentWeekStart, $weekEnd) {
+                              $q->where('status', 'confirmed')
+                                ->where(function ($subQ) use ($currentWeekStart, $weekEnd) {
+                                    // Reservation starts in this week
+                                    $subQ->whereBetween('check_in', [$currentWeekStart, $weekEnd])
+                                            // OR reservation ends in this week
+                                            ->orWhereBetween('check_out', [$currentWeekStart, $weekEnd])
+                                            // OR reservation spans the entire week
+                                            ->orWhere(function ($spanQ) use ($currentWeekStart, $weekEnd) {
+                                             $spanQ->where('check_in', '<=', $currentWeekStart)
+                                                   ->where('check_out', '>=', $weekEnd);
+                                         });
+                                });
+                          });
+                })
+                ->distinct('room_id')
+                ->count('room_id');
 
             // Calculate available rooms for this week using room status
             // For weekly view, we'll use the same logic: total - occupied
