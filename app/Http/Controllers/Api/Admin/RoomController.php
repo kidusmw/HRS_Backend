@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\RoomStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Support\BookingInventory;
@@ -244,27 +245,33 @@ class RoomController extends Controller
             ], 400);
         }
 
-        $room = Room::where('id', $id)
-            ->where('hotel_id', $hotelId)
-            ->firstOrFail();
+        return DB::transaction(function () use ($id, $hotelId) {
+            CurrentWriteAuthority::requireCurrent(request(), lock: true);
 
-        // Check if room has active reservations
-        $hasActiveReservations = Reservation::where('room_id', $id)
-            ->where('status', 'confirmed')
-            ->where('check_out', '>=', now())
-            ->exists();
+            $room = Room::where('id', $id)
+                ->where('hotel_id', $hotelId)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($hasActiveReservations) {
+            $hasFinancialHistory = Payment::whereHas('reservation', fn ($reservation) => $reservation->where('room_id', $id))->exists();
+            $hasActiveReservations = Reservation::where('room_id', $id)
+                ->where(function ($query) {
+                    $query->where('status', 'checked_in')
+                        ->orWhere(fn ($stay) => $stay->where('status', 'confirmed')->whereDate('check_out', '>=', today()));
+                })->exists();
+
+            if ($hasFinancialHistory || $hasActiveReservations) {
+                return response()->json([
+                    'message' => 'Cannot delete room with financial history or active reservations',
+                ], 422);
+            }
+
+            $room->delete();
+
             return response()->json([
-                'message' => 'Cannot delete room with active reservations',
-            ], 422);
-        }
-
-        $room->delete();
-
-        return response()->json([
-            'message' => 'Room deleted successfully',
-        ], 200);
+                'message' => 'Room deleted successfully',
+            ], 200);
+        });
     }
 
     /**

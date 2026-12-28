@@ -4,7 +4,6 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentTransactionStatus;
 use App\Enums\RoomStatus;
 use App\Enums\UserRole;
-use App\Models\AuditLog;
 use App\Models\Hotel;
 use App\Models\Payment;
 use App\Models\Reservation;
@@ -116,7 +115,7 @@ it('B04 retains authorized unused inventory deletion without touching unrelated 
         'method' => PaymentMethod::CASH, 'status' => PaymentTransactionStatus::PAID,
         'transaction_reference' => 'cp05-unrelated',
     ]);
-    $before = [$reservation->getRawOriginal(), $payment->getRawOriginal()];
+    $before = [$reservation->fresh()->getRawOriginal(), $payment->fresh()->getRawOriginal()];
 
     $this->withToken($actor->createToken('cp05-unused')->plainTextToken)
         ->deleteJson($target === 'hotel'
