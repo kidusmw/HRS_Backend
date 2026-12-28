@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreHotelLogoRequest;
 use App\Http\Resources\HotelLogoResource;
 use App\Models\Hotel;
+use App\Support\CurrentWriteAuthority;
 use App\Support\Media;
+use RuntimeException;
 
 class HotelLogoController extends Controller
 {
@@ -18,11 +20,12 @@ class HotelLogoController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json(['message' => 'User is not associated with a hotel'], 400);
         }
 
         $hotel = Hotel::findOrFail($hotelId);
+
         return new HotelLogoResource($hotel);
     }
 
@@ -34,22 +37,23 @@ class HotelLogoController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json(['message' => 'User is not associated with a hotel'], 400);
         }
 
-        $hotel = Hotel::findOrFail($hotelId);
+        [$hotel, $oldPath] = Media::persistUploads([$request->file('logo')], "hotel-logos/{$hotelId}", function (array $paths) use ($request, $hotelId) {
+            CurrentWriteAuthority::requireCurrent($request, lock: true);
+            $hotel = Hotel::query()->lockForUpdate()->findOrFail($hotelId);
+            $oldPath = $hotel->logo_path;
+            $hotel->logo_path = $paths[0];
+            if (! $hotel->save()) {
+                throw new RuntimeException('Hotel logo was not persisted');
+            }
 
-        $file = $request->file('logo');
-        $extension = $file->getClientOriginalExtension() ?: 'png';
-        $filename = 'logo_' . $hotelId . '.' . $extension;
-        $path = $file->storeAs("hotel-logos/{$hotelId}", $filename, Media::diskName());
-
-        $hotel->logo_path = $path;
-        $hotel->save();
+            return [$hotel, $oldPath];
+        });
+        Media::deleteIfUnreferenced($oldPath);
 
         return (new HotelLogoResource($hotel))->response()->setStatusCode(201);
     }
 }
-
-

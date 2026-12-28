@@ -7,8 +7,10 @@ use App\Http\Requests\Admin\UpdateHotelSettingsRequest;
 use App\Models\Hotel;
 use App\Models\HotelSetting;
 use App\Services\AuditLogger;
+use App\Support\CurrentWriteAuthority;
 use App\Support\Media;
 use Illuminate\Http\JsonResponse;
+use RuntimeException;
 
 class SettingsController extends Controller
 {
@@ -67,7 +69,6 @@ class SettingsController extends Controller
     {
         $user = auth()->user();
         $hotelId = $user->hotel_id;
-        $hotel = $user->hotel;
 
         if (! $hotelId) {
             return response()->json([
@@ -75,63 +76,69 @@ class SettingsController extends Controller
             ], 400);
         }
 
-        $changes = [];
+        $files = $request->hasFile('logo') ? [$request->file('logo')] : [];
+        $oldPath = Media::persistUploads($files, "hotel-logos/{$hotelId}", function (array $paths) use ($request, $hotelId) {
+            $user = CurrentWriteAuthority::requireCurrent($request, lock: true);
+            $hotel = Hotel::query()->lockForUpdate()->findOrFail($hotelId);
+            $changes = [];
 
-        $validated = $request->validated();
+            $validated = $request->validated();
 
-        // Omitted settings are not writes. Explicit false and zero are valid.
-        $settingsToSave = [
-            'check_in_time' => $validated['checkInTime'] ?? null,
-            'check_out_time' => $validated['checkOutTime'] ?? null,
-            'cancellation_hours' => array_key_exists('cancellationHours', $validated) ? (int) $validated['cancellationHours'] : null,
-            'allow_online_booking' => array_key_exists('allowOnlineBooking', $validated) ? $request->boolean('allowOnlineBooking') : null,
-            'email_notifications' => array_key_exists('emailNotifications', $validated) ? $request->boolean('emailNotifications') : null,
-        ];
-
-        // Save each setting (direct upsert to ensure persistence)
-        foreach ($settingsToSave as $settingKey => $value) {
-            if ($value === null) {
-                continue;
-            }
-
-            $oldValue = HotelSetting::getValue($hotelId, $settingKey);
-
-            // Use the model helper to ensure JSON columns receive valid JSON text
-            // (MySQL JSON rejects raw strings like 15:00 unless encoded as "15:00")
-            HotelSetting::setValue($hotelId, $settingKey, $value);
-
-            // Track changes for audit log (loose comparison for type differences)
-            if ($oldValue != $value) {
-                $camelKey = lcfirst(str_replace('_', '', ucwords($settingKey, '_')));
-                $changes[$camelKey] = [
-                    'old' => $oldValue,
-                    'new' => $value,
-                ];
-            }
-        }
-
-        // Handle logo file upload or external URL
-        if ($request->hasFile('logo')) {
-            $file = $request->file('logo');
-            $extension = $file->getClientOriginalExtension() ?: 'png';
-            $filename = 'logo_'.$hotelId.'.'.$extension;
-            $path = $file->storeAs("hotel-logos/{$hotelId}", $filename, Media::diskName());
-
-            $oldValue = $hotel?->logo_path;
-            $changes['logoUrl'] = [
-                'old' => $oldValue ? (str_starts_with($oldValue, 'http') ? $oldValue : Media::url($oldValue)) : null,
-                'new' => Media::url($path),
+            // Omitted settings are not writes. Explicit false and zero are valid.
+            $settingsToSave = [
+                'check_in_time' => $validated['checkInTime'] ?? null,
+                'check_out_time' => $validated['checkOutTime'] ?? null,
+                'cancellation_hours' => array_key_exists('cancellationHours', $validated) ? (int) $validated['cancellationHours'] : null,
+                'allow_online_booking' => array_key_exists('allowOnlineBooking', $validated) ? $request->boolean('allowOnlineBooking') : null,
+                'email_notifications' => array_key_exists('emailNotifications', $validated) ? $request->boolean('emailNotifications') : null,
             ];
-            $hotel->logo_path = $path;
-            $hotel->save();
-        }
 
-        // Log the settings update if there were any changes
-        if (! empty($changes)) {
-            AuditLogger::log('Hotel Settings Updated', $user, $hotelId, [
-                'changes' => $changes,
-            ]);
-        }
+            // Save each setting (direct upsert to ensure persistence)
+            foreach ($settingsToSave as $settingKey => $value) {
+                if ($value === null) {
+                    continue;
+                }
+
+                $oldValue = HotelSetting::getValue($hotelId, $settingKey);
+
+                // Use the model helper to ensure JSON columns receive valid JSON text
+                // (MySQL JSON rejects raw strings like 15:00 unless encoded as "15:00")
+                HotelSetting::setValue($hotelId, $settingKey, $value);
+
+                // Track changes for audit log (loose comparison for type differences)
+                if ($oldValue != $value) {
+                    $camelKey = lcfirst(str_replace('_', '', ucwords($settingKey, '_')));
+                    $changes[$camelKey] = [
+                        'old' => $oldValue,
+                        'new' => $value,
+                    ];
+                }
+            }
+
+            $oldPath = null;
+            if ($paths !== []) {
+                $path = $paths[0];
+                $oldPath = $hotel->logo_path;
+                $changes['logoUrl'] = [
+                    'old' => Media::url($oldPath),
+                    'new' => Media::url($path),
+                ];
+                $hotel->logo_path = $path;
+                if (! $hotel->save()) {
+                    throw new RuntimeException('Hotel logo was not persisted');
+                }
+            }
+
+            // Log the settings update if there were any changes
+            if (! empty($changes)) {
+                AuditLogger::log('Hotel Settings Updated', $user, $hotelId, [
+                    'changes' => $changes,
+                ]);
+            }
+
+            return $oldPath;
+        });
+        Media::deleteIfUnreferenced($oldPath);
 
         return $this->get();
     }

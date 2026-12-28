@@ -8,9 +8,10 @@ use App\Http\Requests\Admin\UpdateRoomImageRequest;
 use App\Http\Resources\RoomImageResource;
 use App\Models\Room;
 use App\Models\RoomImage;
-use Illuminate\Http\Request;
-use Illuminate\Support\Str;
+use App\Support\CurrentWriteAuthority;
 use App\Support\Media;
+use Illuminate\Http\Request;
+use RuntimeException;
 
 class RoomImageController extends Controller
 {
@@ -22,12 +23,12 @@ class RoomImageController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json(['message' => 'User is not associated with a hotel'], 400);
         }
 
         $roomId = $request->input('room_id');
-        if (!$roomId) {
+        if (! $roomId) {
             return response()->json(['message' => 'room_id is required'], 400);
         }
 
@@ -36,7 +37,7 @@ class RoomImageController extends Controller
         $perPage = (int) $request->input('per_page', 15);
 
         $images = RoomImage::where('room_id', $room->id)
-            ->when($request->boolean('only_active'), fn($q) => $q->where('is_active', true))
+            ->when($request->boolean('only_active'), fn ($q) => $q->where('is_active', true))
             ->orderBy('display_order')
             ->orderBy('id')
             ->paginate($perPage);
@@ -52,7 +53,7 @@ class RoomImageController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json(['message' => 'User is not associated with a hotel'], 400);
         }
 
@@ -65,40 +66,35 @@ class RoomImageController extends Controller
         $displayOrders = $request->input('display_order', []);
         $isActives = $request->input('is_active', []);
 
-        $baseQuery = RoomImage::where('room_id', $room->id);
-        $maxOrder = (int) $baseQuery->max('display_order') ?: 0;
-        $existingCount = (int) $baseQuery->count();
+        $created = Media::persistUploads($files, "room-images/{$room->id}", function (array $paths) use ($request, $room, $altTexts, $displayOrders, $isActives) {
+            CurrentWriteAuthority::requireCurrent($request, lock: true);
+            $maxOrder = (int) RoomImage::where('room_id', $room->id)->max('display_order');
+            $created = [];
 
-        $created = [];
+            foreach ($paths as $index => $path) {
+                $displayOrder = $displayOrders[$index] ?? null;
+                if ($displayOrder === null || ! is_numeric($displayOrder)) {
+                    $displayOrder = ++$maxOrder;
+                }
 
-        foreach ($files as $index => $file) {
-            $extension = $file->getClientOriginalExtension() ?: 'jpg';
+                $isActive = $isActives[$index] ?? true;
 
-            $roomName = $room->type ?? ('room_' . $room->id);
-            $roomSlug = Str::slug($roomName, '_');
+                $image = RoomImage::create([
+                    'room_id' => $room->id,
+                    'image_url' => $path,
+                    'alt_text' => $altTexts[$index] ?? null,
+                    'display_order' => (int) $displayOrder,
+                    'is_active' => (bool) $isActive,
+                ]);
 
-            $sequence = $existingCount + $index + 1;
-            $fileName = "{$roomSlug}_{$sequence}.{$extension}";
-
-            $path = $file->storeAs("room-images/{$room->id}", $fileName, Media::diskName());
-
-            $displayOrder = $displayOrders[$index] ?? null;
-            if ($displayOrder === null || !is_numeric($displayOrder)) {
-                $displayOrder = ++$maxOrder;
+                if (! $image->exists) {
+                    throw new RuntimeException('Media record was not persisted');
+                }
+                $created[] = $image;
             }
 
-            $isActive = $isActives[$index] ?? true;
-
-            $image = RoomImage::create([
-                'room_id' => $room->id,
-                'image_url' => $path,
-                'alt_text' => $altTexts[$index] ?? null,
-                'display_order' => (int) $displayOrder,
-                'is_active' => (bool) $isActive,
-            ]);
-
-            $created[] = $image;
-        }
+            return $created;
+        });
 
         return RoomImageResource::collection(collect($created))
             ->response()
@@ -113,7 +109,7 @@ class RoomImageController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json(['message' => 'User is not associated with a hotel'], 400);
         }
 
@@ -147,19 +143,19 @@ class RoomImageController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json(['message' => 'User is not associated with a hotel'], 400);
         }
 
         $image = RoomImage::findOrFail($id);
         $room = Room::where('hotel_id', $hotelId)->findOrFail($image->room_id);
 
-        Media::deleteIfPresent($image->image_url);
-
-        $image->delete();
+        $path = $image->image_url;
+        if (! $image->delete()) {
+            throw new RuntimeException('Media record was not deleted');
+        }
+        Media::deleteIfUnreferenced($path);
 
         return response()->json(['message' => 'Image deleted successfully']);
     }
 }
-
-

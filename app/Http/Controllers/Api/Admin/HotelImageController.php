@@ -7,9 +7,10 @@ use App\Http\Requests\Admin\StoreHotelImageRequest;
 use App\Http\Requests\Admin\UpdateHotelImageRequest;
 use App\Http\Resources\HotelImageResource;
 use App\Models\HotelImage;
-use Illuminate\Http\Request;
-use Illuminate\Support\Str;
+use App\Support\CurrentWriteAuthority;
 use App\Support\Media;
+use Illuminate\Http\Request;
+use RuntimeException;
 
 class HotelImageController extends Controller
 {
@@ -21,7 +22,7 @@ class HotelImageController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
                 'message' => 'User is not associated with a hotel',
             ], 400);
@@ -52,56 +53,47 @@ class HotelImageController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
                 'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
-        $hotel = $user->hotel;
         $files = $request->file('images', []);
 
         $altTexts = $request->input('alt_text', []);
         $displayOrders = $request->input('display_order', []);
         $isActives = $request->input('is_active', []);
 
-        // baseQuery is for the base query to get the max display order and existing count
-        $baseQuery = HotelImage::where('hotel_id', $hotelId);
-        // maxOrder is for the max display order
-        $maxOrder = (int) $baseQuery->max('display_order') ?: 0;
-        // existingCount is for the existing count of images
-        $existingCount = (int) $baseQuery->count();
+        $created = Media::persistUploads($files, "hotel-images/{$hotelId}", function (array $paths) use ($request, $hotelId, $altTexts, $displayOrders, $isActives) {
+            CurrentWriteAuthority::requireCurrent($request, lock: true);
+            $maxOrder = (int) HotelImage::where('hotel_id', $hotelId)->max('display_order');
+            $created = [];
 
-        $created = [];
+            foreach ($paths as $index => $path) {
+                $displayOrder = $displayOrders[$index] ?? null;
+                if ($displayOrder === null || ! is_numeric($displayOrder)) {
+                    $displayOrder = ++$maxOrder;
+                }
 
-        foreach ($files as $index => $file) {
-            $extension = $file->getClientOriginalExtension() ?: 'jpg';
+                $isActive = $isActives[$index] ?? true;
 
-            $hotelName = $hotel?->name ?? ('hotel_' . $hotelId);
-            $hotelSlug = Str::slug($hotelName, '_');
+                $image = HotelImage::create([
+                    'hotel_id' => $hotelId,
+                    'image_url' => $path,
+                    'alt_text' => $altTexts[$index] ?? null,
+                    'display_order' => (int) $displayOrder,
+                    'is_active' => (bool) $isActive,
+                ]);
 
-            $sequence = $existingCount + $index + 1;
-            $fileName = "{$hotelSlug}_{$sequence}.{$extension}";
-
-            $path = $file->storeAs("hotel-images/{$hotelId}", $fileName, Media::diskName());
-
-            $displayOrder = $displayOrders[$index] ?? null;
-            if ($displayOrder === null || !is_numeric($displayOrder)) {
-                $displayOrder = ++$maxOrder;
+                if (! $image->exists) {
+                    throw new RuntimeException('Media record was not persisted');
+                }
+                $created[] = $image;
             }
 
-            $isActive = $isActives[$index] ?? true;
-
-            $image = HotelImage::create([
-                'hotel_id' => $hotelId,
-                'image_url' => $path,
-                'alt_text' => $altTexts[$index] ?? null,
-                'display_order' => (int) $displayOrder,
-                'is_active' => (bool) $isActive,
-            ]);
-
-            $created[] = $image;
-        }
+            return $created;
+        });
 
         // return the created images
         // collect is for the collection of the created images
@@ -120,7 +112,7 @@ class HotelImageController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
                 'message' => 'User is not associated with a hotel',
             ], 400);
@@ -156,7 +148,7 @@ class HotelImageController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
                 'message' => 'User is not associated with a hotel',
             ], 400);
@@ -164,14 +156,14 @@ class HotelImageController extends Controller
 
         $image = HotelImage::where('hotel_id', $hotelId)->findOrFail($id);
 
-        Media::deleteIfPresent($image->image_url);
-
-        $image->delete();
+        $path = $image->image_url;
+        if (! $image->delete()) {
+            throw new RuntimeException('Media record was not deleted');
+        }
+        Media::deleteIfUnreferenced($path);
 
         return response()->json([
             'message' => 'Image deleted successfully',
         ]);
     }
 }
-
-

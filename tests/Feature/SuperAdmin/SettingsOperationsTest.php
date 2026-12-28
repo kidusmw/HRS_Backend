@@ -43,7 +43,8 @@ it('uploads a system logo and exposes its stored path through public branding', 
     $file = UploadedFile::fake()->createWithContent('logo.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII='));
     $this->actingAs($actor, 'sanctum')->post('/api/super_admin/settings/system', ['logo' => $file], ['Accept' => 'application/json'])->assertOk();
     $path = SystemSetting::getValue('system_logo_path');
-    expect($path)->toBe('system-logos/system_logo.png');
+    expect($path)->toMatch('/^system-logos\/[0-9a-f-]{36}\.png$/');
+    expect(Storage::disk('public')->get($path))->toBe(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII='));
     Storage::disk('public')->assertExists($path);
     $this->getJson('/api/system/settings')->assertOk()->assertJsonPath('data.systemLogoUrl', Media::url($path));
 });
