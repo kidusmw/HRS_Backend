@@ -61,3 +61,11 @@ Run 52305442835 at 56bd2594c7da42cb8b95355ddf5976f41722b2c5: 662 baseline/4016 a
 ## D GREEN and promotion
 
 Run 52308657420 at cb18d209deb843df20e55661470c4ab83ef66e56: 662 baseline/4016 assertions, cached config 6/30, regression 17 failed/9 passed/109 assertions; all five D scenarios passed. Exact inherited structured records unchanged excluding duration, six selected mutants killed, route and style jobs passed (189 files). Promote unchanged test blob f02f4dcdaef7712aaf5c4a57fb4c63463198d7e7; expected 667 baseline/4055 assertions and 17 failed/4 passed/70 regression assertions. Physical PostgreSQL NOT NULL and upgrade parity remain DB-00 gate. Final promotion and E qualification required.
+
+## E qualification and independent review IR01
+
+Frozen candidate c03399e88736ff9ddf0cc6acbc2f32b182ee8fb5, PR #66. Push 52308966238 and actual PR merge 52309074069 (merge 936da0e535a39e82eec475266cbaff0d4f30fb09, identical tree 9c80cdb27b359fa6a5d169b1cdeab3b5d9a8d385): 667/4055 baseline, cache 6/30, 17 failed/4 passed/70 regressions, all 17 full inherited records identical to CP05 excluding duration, six selected mutation kills, 113 routes, 189 Pint clean, five complete manifests each. Independent verdict REQUEST_CHANGES at frozen candidate: F01 prior-month occupancy overflow and date-time comparison; F02 invalid raw calendar dates can normalize into billed nights. C/D and E evidence accepted. No other remediation scope; frontend compatibility and physical PostgreSQL remain deferred, including migration HAVING alias observation for DB-00.
+
+## IR01 RED — F01 and F02
+
+Tests-only batch on existing PR, frozen prior SHA retained for review provenance. F01 covers March 31 prior-month clamp, March-only reservation, inclusive February 28 checkout at noon and numeric/formatted KPI; preserves historical eligibility and current overdue checked-in semantics. F02 uses raw database updates to preserve impossible stored dates, direct allocation and identifier-only warning oracles, reversed/zero range and leap-year eligibility controls, invalid-amount policy, and mixed manager period/dashboard report metrics. Impossible-date fixtures are explicitly SQLite-only (skipped only on other engines); no PostgreSQL parity claim. Actual RED required. No application, migration, dependency, workflow, frontend, develop/main or provider changes.
