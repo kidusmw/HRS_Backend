@@ -77,3 +77,25 @@ it('rotates existing access tokens on login', function () {
     expect(PersonalAccessToken::findToken($new))->not->toBeNull();
     expect($user->tokens()->count())->toBe(1);
 });
+
+it('CP07 S01 preserves exact role abilities token rotation and login audit on password login', function (UserRole $role, array $abilities) {
+    $user = makeUser('cp07-'.strtolower($role->name).'@example.test', $role);
+    $old = $user->createToken('old')->plainTextToken;
+    $response = $this->postJson('/api/login', ['email' => $user->email, 'password' => 'password123'])->assertOk();
+    $token = PersonalAccessToken::findToken($response->json('access_token'));
+    expect($token->tokenable_id)->toBe($user->id)
+        ->and($token->abilities)->toBe($abilities)
+        ->and(PersonalAccessToken::findToken($old))->toBeNull()
+        ->and($user->tokens()->count())->toBe(1);
+    $event = $user->auditLogs()->where('action', 'user.login')->sole();
+    expect($event->meta['user_id'])->toBe($user->id)
+        ->and($event->meta['user_name'])->toBe($user->name)
+        ->and($event->meta)->toHaveKey('login_time')
+        ->and($event->meta)->not->toHaveKey('method');
+})->with([
+    [UserRole::SUPERADMIN, ['*']],
+    [UserRole::ADMIN, ['user.create', 'user.read', 'user.update', 'user.deactivate', 'staff.manage', 'reservation.manage', 'room.manage']],
+    [UserRole::MANAGER, ['reservation.manage', 'reservation.read', 'room.manage', 'report.read']],
+    [UserRole::RECEPTIONIST, ['reservation.create', 'reservation.read', 'reservation.update', 'checkin.process', 'checkout.process']],
+    [UserRole::CLIENT, ['reservation.create', 'reservation.read', 'profile.update']],
+]);

@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers\Api\Manager;
 
+use App\Enums\RoomStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Alert;
 use App\Models\Reservation;
 use App\Models\Room;
-use App\Enums\RoomStatus;
+use App\Support\BookedRevenue;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class DashboardController extends Controller
 {
@@ -19,10 +21,11 @@ class DashboardController extends Controller
 
         // Handle case where manager doesn't have a hotel_id assigned
         if ($hotelId === null) {
-            \Log::warning('Manager dashboard accessed without hotel_id', [
+            Log::warning('Manager dashboard accessed without hotel_id', [
                 'manager_id' => $manager->id,
                 'manager_email' => $manager->email,
             ]);
+
             return response()->json([
                 'kpis' => [
                     'occupancyPct' => 0,
@@ -37,7 +40,7 @@ class DashboardController extends Controller
         }
 
         $today = Carbon::today();
-        
+
         // Calculate occupancy metrics based on room status to match receptionist pages
         $roomsCount = Room::where('hotel_id', $hotelId)->count();
         $occupiedRoomsToday = Room::where('hotel_id', $hotelId)
@@ -47,12 +50,12 @@ class DashboardController extends Controller
 
         // Get active reservations for today (for activeReservationsToday metric)
         $activeStatuses = ['confirmed', 'checked_in', 'checked_out'];
-        $todayReservations = Reservation::with('room')
+        $todayReservations = Reservation::query()
             ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
             ->whereDate('check_in', '<=', $today)
             ->whereDate('check_out', '>=', $today)
             ->whereIn('status', $activeStatuses)
-            ->get();
+            ->count();
 
         $bookingsTrend = $this->buildBookingsTrend($hotelId, 6);
         $revenueTrend = $this->buildRevenueTrend($hotelId, 6);
@@ -65,7 +68,7 @@ class DashboardController extends Controller
                 'roomsAvailable' => Room::where('hotel_id', $hotelId)
                     ->where('status', RoomStatus::AVAILABLE)
                     ->count(),
-                'activeReservationsToday' => $todayReservations->count(),
+                'activeReservationsToday' => $todayReservations,
                 'upcomingCheckins' => Reservation::whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
                     ->whereDate('check_in', $today)
                     ->count(),
@@ -103,32 +106,17 @@ class DashboardController extends Controller
 
     private function buildRevenueTrend(int $hotelId, int $months): array
     {
-        $now = Carbon::now();
-        $start = $now->copy()->subMonthsNoOverflow($months - 1)->startOfMonth();
-
-        $rows = Reservation::with('room')
-            ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
-            ->whereDate('created_at', '>=', $start)
-            ->get()
-            ->groupBy(fn ($res) => Carbon::parse($res->created_at)->format('Y-m'))
-            ->map(function ($group) {
-                return $group->reduce(function ($carry, $res) {
-                    $price = $res->room->price ?? 0;
-                    $nights = max(1, Carbon::parse($res->check_in)->diffInDays(Carbon::parse($res->check_out)));
-                    return $carry + ($price * $nights);
-                }, 0);
-            });
-
+        $start = Carbon::now()->startOfMonth()->subMonths($months - 1);
         $trend = [];
         for ($i = 0; $i < $months; $i++) {
-            $label = $start->copy()->addMonths($i)->format('Y-m');
+            $monthStart = $start->copy()->addMonths($i);
+            $query = Reservation::whereHas('room', fn ($room) => $room->where('hotel_id', $hotelId));
             $trend[] = [
-                'month' => $label,
-                'revenue' => round((float) ($rows[$label] ?? 0), 2),
+                'month' => $monthStart->format('Y-m'),
+                'revenue' => BookedRevenue::minorUnitsForPeriod($query, $monthStart, $monthStart->copy()->addMonth()) / 100,
             ];
         }
 
         return $trend;
     }
 }
-

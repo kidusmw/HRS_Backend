@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers\Api\Manager;
 
+use App\Enums\RoomStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\Room;
-use App\Enums\RoomStatus;
+use App\Support\BookedRevenue;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -45,7 +46,8 @@ class ReportController extends Controller
         $range = $request->input('range', 'last_30_days');
         [$start, $end] = $this->resolveRange($range);
 
-        $days = max(1, $start->diffInDays($end) + 1);
+        $endExclusive = $end->copy()->addDay()->startOfDay();
+        $days = (int) $start->diffInDays($endExclusive);
         $roomsCount = Room::where('hotel_id', $hotelId)->count();
 
         // Get reservations that overlap with the date range
@@ -54,14 +56,11 @@ class ReportController extends Controller
             ->whereHas('room', function ($q) use ($hotelId) {
                 $q->where('hotel_id', $hotelId);
             })
-            ->where('check_in', '<=', $end->endOfDay())
-            ->where('check_out', '>=', $start->startOfDay())
+            ->whereDate('check_in', '<=', $end->toDateString())
+            ->whereDate('check_out', '>=', $start->toDateString())
             ->get();
 
-        // Active statuses for revenue/occupancy: confirmed and checked_in
-        // Note: checked_out reservations should only count up to their checkout date
-        $activeStatuses = ['confirmed', 'checked_in'];
-        $revenue = 0;
+        $revenueMinor = 0;
         $occupiedNights = 0;
         $cancellations = 0;
         $totalBookings = 0;
@@ -69,55 +68,15 @@ class ReportController extends Controller
         $bookingsBySource = [];
 
         foreach ($reservations as $res) {
-            $roomPrice = $res->room->price ?? 0;
             $roomType = $res->room->type ?? 'Unknown';
             // Determine source: walk-in bookings use 'walk-in', others default to 'web'
             $source = $res->is_walk_in ? 'walk-in' : ($res->source ?? 'web');
-            
-            // Calculate overlap between reservation dates and report date range
-            $resCheckIn = Carbon::parse($res->check_in)->startOfDay();
-            $resCheckOut = Carbon::parse($res->check_out)->startOfDay();
-            
-            // Overlap period: from max(start, check_in) to min(end, check_out)
-            $overlapStart = $resCheckIn->max($start->copy()->startOfDay());
-            $overlapEnd = $resCheckOut->min($end->copy()->startOfDay());
-            
-            // Calculate nights: difference in days
-            // If same day (check-in = check-out), that's 1 night
-            // Otherwise, diffInDays gives the number of nights
-            $nightsDiff = $overlapStart->diffInDays($overlapEnd);
-            $nights = $overlapStart->eq($overlapEnd) ? 1 : max(1, $nightsDiff);
-            
-            // For checked_out reservations, only count nights up to checkout date
-            // For active reservations (confirmed/checked_in), count all overlap nights
-            if ($res->status === 'checked_out') {
-                // Only count if checkout date is within or after the report start
-                if ($resCheckOut->gte($start->startOfDay())) {
-                    // Recalculate nights for checked_out: only count up to checkout date
-                    $checkedOutOverlapStart = $resCheckIn->max($start->copy()->startOfDay());
-                    $checkedOutOverlapEnd = $resCheckOut->min($end->copy()->startOfDay());
-                    $checkedOutNightsDiff = $checkedOutOverlapStart->diffInDays($checkedOutOverlapEnd);
-                    $checkedOutNights = $checkedOutOverlapStart->eq($checkedOutOverlapEnd) ? 1 : max(1, $checkedOutNightsDiff);
-                    
-                    $occupiedNights += $checkedOutNights;
-                    $revenue += $roomPrice * $checkedOutNights;
-                    
-                    // Track revenue by room type
-                    if (!isset($revenueByRoomType[$roomType])) {
-                        $revenueByRoomType[$roomType] = 0;
-                    }
-                    $revenueByRoomType[$roomType] += $roomPrice * $checkedOutNights;
-                }
-            } elseif (in_array($res->status, $activeStatuses, true)) {
-                // For confirmed/checked_in reservations, count all overlap nights
-                $occupiedNights += $nights;
-                $revenue += $roomPrice * $nights;
-                
-                // Track revenue by room type
-                if (!isset($revenueByRoomType[$roomType])) {
-                    $revenueByRoomType[$roomType] = 0;
-                }
-                $revenueByRoomType[$roomType] += $roomPrice * $nights;
+
+            $allocation = BookedRevenue::allocation($res, $start, $endExclusive);
+            if ($allocation['nights'] > 0) {
+                $occupiedNights += $allocation['nights'];
+                $revenueMinor += $allocation['minor_units'];
+                $revenueByRoomType[$roomType] = ($revenueByRoomType[$roomType] ?? 0) + $allocation['minor_units'];
             }
 
             $totalBookings++;
@@ -127,12 +86,10 @@ class ReportController extends Controller
             }
 
             // Track bookings by source
-            if (!isset($bookingsBySource[$source])) {
-                $bookingsBySource[$source] = 0;
-            }
-            $bookingsBySource[$source]++;
+            $bookingsBySource[$source] = ($bookingsBySource[$source] ?? 0) + 1;
         }
 
+        $revenue = $revenueMinor / 100;
         $availableRoomNights = $roomsCount * $days;
         $occupancyRate = $availableRoomNights > 0
             ? round(($occupiedNights / $availableRoomNights) * 100, 2)
@@ -152,7 +109,7 @@ class ReportController extends Controller
 
         // Format revenue by room type
         $revenueByRoomTypeFormatted = array_map(function ($type, $rev) {
-            return ['type' => $type, 'revenue' => round($rev, 2)];
+            return ['type' => $type, 'revenue' => $rev / 100];
         }, array_keys($revenueByRoomType), $revenueByRoomType);
 
         // Format bookings by source
@@ -187,6 +144,7 @@ class ReportController extends Controller
     private function resolveRange(string $range): array
     {
         $today = Carbon::today();
+
         return match ($range) {
             'today' => [$today, $today],
             'yesterday' => [$today->copy()->subDay(), $today->copy()->subDay()],
@@ -198,4 +156,3 @@ class ReportController extends Controller
         };
     }
 }
-

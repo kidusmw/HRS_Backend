@@ -4,7 +4,6 @@ namespace App\Actions\Payments\Chapa;
 
 use App\DTO\Payments\Chapa\CreateReservationIntentDto;
 use App\Enums\RoomStatus;
-use App\Exceptions\Payments\ReservationAlreadyPaidException;
 use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\ReservationIntent;
@@ -19,7 +18,7 @@ class CreateReservationIntentAction
      */
     public function execute(CreateReservationIntentDto $dto, int $userId): ReservationIntent
     {
-        $hotel = Hotel::findOrFail($dto->hotelId);
+        Hotel::findOrFail($dto->hotelId);
         // Normalize to day boundaries to avoid time-of-day and timezone edge cases
         $checkIn = Carbon::parse($dto->checkIn)->startOfDay();
         $checkOut = Carbon::parse($dto->checkOut)->startOfDay();
@@ -52,13 +51,13 @@ class CreateReservationIntentAction
                 $q->where(function ($sub) use ($checkIn, $checkOut) {
                     $sub->whereBetween('check_in', [$checkIn->toDateString(), $checkOut->toDateString()]);
                 })
-                ->orWhere(function ($sub) use ($checkIn, $checkOut) {
-                    $sub->whereBetween('check_out', [$checkIn->toDateString(), $checkOut->toDateString()]);
-                })
-                ->orWhere(function ($sub) use ($checkIn, $checkOut) {
-                    $sub->where('check_in', '<=', $checkIn->toDateString())
-                        ->where('check_out', '>=', $checkOut->toDateString());
-                });
+                    ->orWhere(function ($sub) use ($checkIn, $checkOut) {
+                        $sub->whereBetween('check_out', [$checkIn->toDateString(), $checkOut->toDateString()]);
+                    })
+                    ->orWhere(function ($sub) use ($checkIn, $checkOut) {
+                        $sub->where('check_in', '<=', $checkIn->toDateString())
+                            ->where('check_out', '>=', $checkOut->toDateString());
+                    });
             })
             ->pluck('room_id')
             ->unique();
@@ -73,7 +72,7 @@ class CreateReservationIntentAction
         $roomPrice = $trulyAvailable->first()->price;
         $totalAmount = (float) ($roomPrice * $nights);
 
-        return DB::transaction(function () use ($dto, $userId, $hotel, $checkIn, $checkOut, $nights, $totalAmount) {
+        return DB::transaction(function () use ($dto, $userId, $checkIn, $checkOut, $nights, $totalAmount) {
             return ReservationIntent::create([
                 'user_id' => $userId,
                 'hotel_id' => $dto->hotelId,
@@ -89,4 +88,3 @@ class CreateReservationIntentAction
         });
     }
 }
-
