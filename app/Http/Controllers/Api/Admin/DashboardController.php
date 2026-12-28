@@ -7,14 +7,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Support\BookedRevenue;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
     /**
      * Get dashboard metrics for the admin's hotel
-     * @return JsonResponse
      *
      * Returns hotel-specific metrics including:
      * - KPIs (occupancy percentage, available rooms, active reservations, upcoming check-ins)
@@ -28,7 +26,7 @@ class DashboardController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (! $hotelId) {
+        if (empty($hotelId)) {
             return response()->json([
                 'message' => 'User is not associated with a hotel',
             ], 400);
@@ -249,7 +247,7 @@ class DashboardController extends Controller
             ];
 
             $currentWeekStart->addWeek();
-            $weekNumber++;
+            $weekNumber += 1;
 
             // Safety check to prevent infinite loop
             if ($weekNumber > 6) {
