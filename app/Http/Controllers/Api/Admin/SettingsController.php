@@ -14,6 +14,25 @@ use RuntimeException;
 
 class SettingsController extends Controller
 {
+    private const DEFAULTS = [
+        'check_in_time' => '15:00',
+        'check_out_time' => '11:00',
+        'cancellation_hours' => 24,
+        'allow_online_booking' => true,
+        'email_notifications' => true,
+    ];
+
+    private function effectiveSetting(int $hotelId, string $key): mixed
+    {
+        $value = HotelSetting::getValue($hotelId, $key, self::DEFAULTS[$key]);
+
+        return match ($key) {
+            'cancellation_hours' => (int) $value,
+            'allow_online_booking', 'email_notifications' => (bool) $value,
+            default => $value,
+        };
+    }
+
     /**
      * Get hotel settings for the admin's hotel
      *
@@ -47,11 +66,11 @@ class SettingsController extends Controller
         // Get all settings with defaults
         $settings = [
             'logoUrl' => $resolvedLogoUrl,
-            'checkInTime' => HotelSetting::getValue($hotelId, 'check_in_time', '15:00'),
-            'checkOutTime' => HotelSetting::getValue($hotelId, 'check_out_time', '11:00'),
-            'cancellationHours' => (int) HotelSetting::getValue($hotelId, 'cancellation_hours', 24),
-            'allowOnlineBooking' => (bool) HotelSetting::getValue($hotelId, 'allow_online_booking', true),
-            'emailNotifications' => (bool) HotelSetting::getValue($hotelId, 'email_notifications', true),
+            'checkInTime' => $this->effectiveSetting($hotelId, 'check_in_time'),
+            'checkOutTime' => $this->effectiveSetting($hotelId, 'check_out_time'),
+            'cancellationHours' => $this->effectiveSetting($hotelId, 'cancellation_hours'),
+            'allowOnlineBooking' => $this->effectiveSetting($hotelId, 'allow_online_booking'),
+            'emailNotifications' => $this->effectiveSetting($hotelId, 'email_notifications'),
         ];
 
         return response()->json(['data' => $settings]);
@@ -99,14 +118,14 @@ class SettingsController extends Controller
                     continue;
                 }
 
-                $oldValue = HotelSetting::getValue($hotelId, $settingKey);
+                $oldValue = $this->effectiveSetting($hotelId, $settingKey);
 
                 // Use the model helper to ensure JSON columns receive valid JSON text
                 // (MySQL JSON rejects raw strings like 15:00 unless encoded as "15:00")
                 HotelSetting::setValue($hotelId, $settingKey, $value);
 
-                // Track changes for audit log (loose comparison for type differences)
-                if ($oldValue != $value) {
+                // Audit changes in effective values, including first writes from defaults.
+                if ($oldValue !== $value) {
                     $camelKey = lcfirst(str_replace('_', '', ucwords($settingKey, '_')));
                     $changes[$camelKey] = [
                         'old' => $oldValue,

@@ -20,6 +20,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class HotelController extends Controller
@@ -241,7 +242,7 @@ class HotelController extends Controller
                 $hasActiveStay = Reservation::query()->whereHas('room', fn ($room) => $room->where('hotel_id', $hotel->id))
                     ->where(function ($query) {
                         $query->where('status', 'checked_in')
-                            ->orWhere(fn ($stay) => $stay->where('status', 'confirmed')->whereDate('check_out', '>=', today()));
+                            ->orWhere(fn ($stay) => $stay->whereIn('status', ['pending', 'confirmed'])->whereDate('check_out', '>=', today()));
                     })->exists();
 
                 if ($hasFinancialHistory || $hasActiveStay) {
@@ -263,7 +264,9 @@ class HotelController extends Controller
                 ]);
 
                 // Now delete the hotel
-                $hotel->delete();
+                if (! $hotel->delete()) {
+                    throw new RuntimeException('Inventory deletion was cancelled');
+                }
 
                 return response()->json(['message' => 'Hotel deleted successfully']);
             });

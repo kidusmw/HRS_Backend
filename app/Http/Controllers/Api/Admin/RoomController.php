@@ -12,6 +12,7 @@ use App\Support\CurrentWriteAuthority;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 class RoomController extends Controller
 {
@@ -257,7 +258,7 @@ class RoomController extends Controller
             $hasActiveReservations = Reservation::where('room_id', $id)
                 ->where(function ($query) {
                     $query->where('status', 'checked_in')
-                        ->orWhere(fn ($stay) => $stay->where('status', 'confirmed')->whereDate('check_out', '>=', today()));
+                        ->orWhere(fn ($stay) => $stay->whereIn('status', ['pending', 'confirmed'])->whereDate('check_out', '>=', today()));
                 })->exists();
 
             if ($hasFinancialHistory || $hasActiveReservations) {
@@ -266,7 +267,9 @@ class RoomController extends Controller
                 ], 422);
             }
 
-            $room->delete();
+            if (! $room->delete()) {
+                throw new RuntimeException('Inventory deletion was cancelled');
+            }
 
             return response()->json([
                 'message' => 'Room deleted successfully',
