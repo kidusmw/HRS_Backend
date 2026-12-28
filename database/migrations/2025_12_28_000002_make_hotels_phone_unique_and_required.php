@@ -22,7 +22,7 @@ return new class extends Migration
         $duplicates = DB::table('hotels')
             ->select('phone', DB::raw('COUNT(*) as c'))
             ->groupBy('phone')
-            ->having('c', '>', 1)
+            ->havingRaw('COUNT(*) > 1')
             ->count();
 
         if ($duplicates > 0) {
