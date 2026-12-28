@@ -1,0 +1,3 @@
+# Direct Neon R04 concurrency gate
+
+Fresh db00_r04 qualification schema cloned from live R02 catalog with exact R04 expiry function, preserving R01/R02. Scoped stayfinder_r03_ci role granted schema read access, seven table inserts and column updates needed by the original five races. No login credential stored in Git. Owner supplies direct TLS URL via STAYFINDER_DB00_R03_URL repository secret; never use owner credentials. Secret is scoped to the gate and execution steps. No Neon pass may be inferred from skipped job. After qualification disable the test login and remove the repository secret. No production or app changes.
