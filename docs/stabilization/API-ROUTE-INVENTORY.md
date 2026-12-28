@@ -48,8 +48,8 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/admin/logs` | Feature/Admin/AuditLogIsolationTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
 | GET | `/api/admin/logs/{id}` | Feature/Admin/AuditLogIsolationTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
 | GET | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
-| POST | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
-| GET | `/api/admin/backups/{id}/download` | Feature/Admin/HotelBackupTest.php |
+| POST | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php; Feature/Admin/CP05IR01ExportTest.php |
+| GET | `/api/admin/backups/{id}/download` | Feature/Admin/HotelBackupTest.php; Feature/Admin/CP05IR01ExportTest.php |
 | GET | `/api/admin/hotel-images` | Feature/Admin/MediaManagementTest.php |
 | POST | `/api/admin/hotel-images` | Feature/Admin/MediaManagementTest.php; Feature/Admin/CP05MediaSafetyTest.php; Feature/Admin/MediaIntegrityDefectsTest.php; Feature/Admin/CP05IR01MediaTest.php |
 | PUT | `/api/admin/hotel-images/{id}` | Feature/Admin/MediaManagementTest.php |
@@ -106,10 +106,10 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | DELETE | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Feature/SuperAdmin/KnownDataIntegrityDefectsTest.php (delete); Feature/Admin/CP02IR03WriteBoundaryTest.php; Feature/SuperAdmin/KnownDataIntegrityDefectsTest.php; Feature/SuperAdmin/CP05RetentionTest.php; Feature/SuperAdmin/CP05RelationshipTest.php; Feature/SuperAdmin/CP05IR01DeletionTest.php |
 | GET | `/api/super_admin/logs` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
 | GET | `/api/super_admin/logs/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
-| POST | `/api/super_admin/backups/full` | Feature/SuperAdmin/BackupAuthorizationTest.php (HTTP denial only); Support/create-application-archive.php (service-level positive, not HTTP); Feature/SuperAdmin/CP05BoundaryTest.php (mocked command); Feature/SuperAdmin/CP05BackupSafetyTest.php (service) |
+| POST | `/api/super_admin/backups/full` | Feature/SuperAdmin/BackupAuthorizationTest.php (HTTP denial only); Support/create-application-archive.php (service-level positive, not HTTP); Feature/SuperAdmin/CP05BoundaryTest.php (mocked command); Feature/SuperAdmin/CP05BackupSafetyTest.php (service); Feature/SuperAdmin/CP05IR01BackupArchiveTest.php (service, mocked command); Feature/SuperAdmin/CP05IR01BackupSourceTest.php (source selection) |
 | POST | `/api/super_admin/backups/hotel/{hotelId}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/SuperAdmin/CP05BoundaryTest.php |
 | GET | `/api/super_admin/backups` | Feature/SuperAdmin/BackupAuthorizationTest.php (HTTP denial only); Feature/SuperAdmin/CP05BoundaryTest.php |
-| GET | `/api/super_admin/backups/{id}/download` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/SuperAdmin/CP05BoundaryTest.php |
+| GET | `/api/super_admin/backups/{id}/download` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/SuperAdmin/CP05BoundaryTest.php; Feature/SuperAdmin/CP05IR01BackupArchiveTest.php (failed archive denial) |
 | GET | `/api/super_admin/settings/system` | Feature/SuperAdmin/SettingsOperationsTest.php |
 | PUT | `/api/super_admin/settings/system` | Feature/SuperAdmin/SettingsOperationsTest.php |
 | POST | `/api/super_admin/settings/system` | Feature/SuperAdmin/SettingsOperationsTest.php; Feature/Admin/CP05MediaSafetyTest.php; Feature/SuperAdmin/SystemLogoDefectTest.php |
