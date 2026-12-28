@@ -63,7 +63,6 @@ jobs:
       GOOGLE_CLIENT_SECRET: fake-ci-secret
       GOOGLE_REDIRECT_URI: http://localhost/api/auth/google/callback
       DB02_FIXTURE: ${{ matrix.fixture }}
-      DB02_CONTAINER: ${{ job.services.postgres.id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,6 +82,8 @@ jobs:
       - name: Install locked dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Clear config and qualify migrations
+        env:
+          DB02_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           php artisan config:clear
           bash tests/Support/db02-migrations.sh
