@@ -185,6 +185,15 @@ jobs:
         id: baseline
         if: matrix.suite == 'baseline'
         run: vendor/bin/pest --configuration=.db02-phpunit.xml --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations --log-junit="$RUNNER_TEMP/hrs-junit/baseline.xml"
+      - name: Rehearse verification redirects with actual cached configuration
+        id: cached_config
+        if: matrix.database == 'sqlite' && matrix.suite == 'baseline'
+        run: |
+          export APP_CONFIG_CACHE="$RUNNER_TEMP/hrs-cp02-config.php"
+          trap 'rm -f "$APP_CONFIG_CACHE"' EXIT
+          FRONTEND_BASE_URL=https://cached-frontend.example.test/ BCRYPT_ROUNDS=4 php artisan config:cache
+          test -s "$APP_CONFIG_CACHE"
+          FRONTEND_BASE_URL=https://runtime-ignored.example.test HRS_CACHED_CONFIG_TEST=1 vendor/bin/pest --configuration=.db02-phpunit.xml tests/Feature/Auth/CP02IR03RecoveryBoundaryTest.php --filter=S5 --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --log-junit="$RUNNER_TEMP/hrs-junit/cached-config.xml"
       - name: Run known-defect regressions (failures are visible)
         id: regression
         if: matrix.suite == 'regression'
@@ -203,6 +212,7 @@ jobs:
         env:
           EVIDENCE_SUITE: ${{ matrix.suite }}
           BASELINE_OUTCOME: ${{ steps.baseline.outcome }}
+          CACHED_CONFIG_OUTCOME: ${{ steps.cached_config.outcome }}
           REGRESSION_OUTCOME: ${{ steps.regression.outcome }}
         run: python3 tests/Support/verification-evidence.py collect "$RUNNER_TEMP/hrs-junit" build/evidence
       - name: Upload structured evidence
