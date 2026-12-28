@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\BookingInventory;
 use App\Support\CurrentWriteAuthority;
+use App\Support\MinorUnits;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -145,11 +146,31 @@ class ReservationController extends Controller
             'guestEmail' => 'nullable|email|max:255',
             'guestPhone' => 'nullable|string|max:255',
             'roomNumber' => 'required|integer|exists:rooms,id',
-            'checkIn' => 'required|date|after_or_equal:today',
-            'checkOut' => 'required|date|after:checkIn',
+            'checkIn' => 'required|date',
+            'checkOut' => 'required|date',
             'paymentMethod' => 'required|string|in:cash,transfer',
             'specialRequests' => 'nullable|string|max:1000',
         ]);
+
+        $checkIn = null;
+        $checkOut = null;
+        $validator->after(function ($validator) use ($request, &$checkIn, &$checkOut) {
+            // Preserve the supplied calendar dates, not elapsed hours or UTC
+            // conversion of a timestamp. Compare both in the application calendar.
+            if (! $validator->errors()->has('checkIn')) {
+                $checkIn = Carbon::parse(Carbon::parse($request->input('checkIn'))->toDateString());
+                if ($checkIn->lt(Carbon::today())) {
+                    $validator->errors()->add('checkIn', 'Check-in must be today or later.');
+                }
+            }
+
+            if (! $validator->errors()->has('checkOut')) {
+                $checkOut = Carbon::parse(Carbon::parse($request->input('checkOut'))->toDateString());
+                if ($checkIn !== null && $checkOut->lte($checkIn)) {
+                    $validator->errors()->add('checkOut', 'Check-out must be after the check-in calendar date.');
+                }
+            }
+        });
 
         if ($validator->fails()) {
             Log::warning('Receptionist walk-in reservation validation failed', [
@@ -164,7 +185,7 @@ class ReservationController extends Controller
             ], 422);
         }
 
-        return DB::transaction(function () use ($request, $hotelId) {
+        return DB::transaction(function () use ($request, $hotelId, $checkIn, $checkOut) {
             $receptionist = CurrentWriteAuthority::requireCurrent($request, lock: true);
 
             // Verify room belongs to hotel
@@ -199,9 +220,6 @@ class ReservationController extends Controller
             }
 
             // Check for date conflicts
-            $checkIn = Carbon::parse($request->input('checkIn'));
-            $checkOut = Carbon::parse($request->input('checkOut'));
-
             $conflictingReservation = Reservation::where('room_id', $room->id)
                 // Inclusive overlap:
                 // existing.check_in <= requested.check_out AND existing.check_out >= requested.check_in
@@ -239,6 +257,18 @@ class ReservationController extends Controller
                 ], 422);
             }
 
+            // Whole calendar nights and exact ETB minor units, within decimal(10, 2).
+            $nights = (int) $checkIn->diffInDays($checkOut);
+            $priceMinor = MinorUnits::parse($room->price);
+            if ($priceMinor === null || $priceMinor > intdiv(9999999999, $nights)) {
+                return response()->json([
+                    'message' => 'Room price or stay total is outside the supported monetary range',
+                ], 422);
+            }
+
+            $totalMinor = $priceMinor * $nights;
+            $totalAmount = sprintf('%d.%02d', intdiv($totalMinor, 100), $totalMinor % 100);
+
             // A walk-in contact is not proof of control of a customer account.
             // Preserve the existing user relation with an isolated, non-login guest
             // record; the actual contact details belong to the reservation snapshot.
@@ -258,10 +288,6 @@ class ReservationController extends Controller
                 'hotel_id' => $hotelId,
                 'guest_user_id' => $guestUser->id,
             ]);
-
-            // Compute total amount (room price × nights, min 1)
-            $nights = max(1, $checkIn->diffInDays($checkOut));
-            $totalAmount = (float) $room->price * $nights;
 
             // Create reservation (walk-in booking)
             $reservation = Reservation::create([
