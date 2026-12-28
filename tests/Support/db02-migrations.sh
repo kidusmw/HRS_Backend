@@ -34,11 +34,16 @@ echo "MIGRATION_EXIT=$rc"
 case "$DB02_FIXTURE" in
   duplicate|null|empty)
     [[ "$rc" -ne 0 ]]
-    if [[ "$DB02_FIXTURE" == duplicate ]]; then
-      grep -F 'Cannot enforce hotels.phone UNIQUE: found duplicate phone values.' build/db02/migrate.log
-    else
-      grep -F 'Cannot enforce hotels.phone NOT NULL + UNIQUE: found hotels with NULL/empty phone.' build/db02/migrate.log
-    fi
+    # Symfony Console wraps diagnostics across lines; normalize whitespace, not meaning.
+    python3 - "$DB02_FIXTURE" <<'PY'
+import sys
+from pathlib import Path
+text = ' '.join(Path('build/db02/migrate.log').read_text().split())
+expected = ('Cannot enforce hotels.phone UNIQUE: found duplicate phone values.'
+            if sys.argv[1] == 'duplicate' else
+            'Cannot enforce hotels.phone NOT NULL + UNIQUE: found hotels with NULL/empty phone.')
+assert expected in text, expected
+PY
     [[ "$(scalar "SELECT count(*) FROM migrations WHERE migration='$target'")" == 0 ]]
     [[ "$(scalar "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='hotels' AND column_name='phone'")" == YES ]]
     [[ "$(scalar "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND indexname='hotels_phone_unique'")" == 0 ]]
