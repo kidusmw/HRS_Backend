@@ -4,7 +4,6 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use App\Enums\UserRole;
 
 class HotelResource extends JsonResource
 {
@@ -15,7 +14,7 @@ class HotelResource extends JsonResource
     {
         // Use the primaryAdmin relationship (eager loaded)
         $admin = $this->primaryAdmin;
-        
+
         return [
             'id' => $this->id,
             'name' => $this->name,
@@ -24,10 +23,9 @@ class HotelResource extends JsonResource
             'timezone' => $this->timezone,
             'adminName' => $admin?->name,
             'adminId' => $admin?->id,
-            'roomsCount' => $this->rooms()->count(),
+            'roomsCount' => (int) ($this->rooms_count ?? $this->rooms()->count()),
             'phoneNumber' => $this->phone,
             'email' => $this->email,
         ];
     }
 }
-

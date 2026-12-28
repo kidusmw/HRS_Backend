@@ -67,15 +67,11 @@ class UserController extends Controller
             $query->where('active', filter_var($request->input('active'), FILTER_VALIDATE_BOOLEAN));
         }
 
-        $perPage = $request->integer('per_page', 15);
-        // If per_page is 0 or a very large number, get all users (for frontend pagination)
-        if ($perPage === 0 || $perPage > 10000) {
-            $users = $query->get();
-
-            return UserResource::collection($users);
-        }
-
-        $users = $query->paginate($perPage);
+        $validated = $request->validate([
+            'per_page' => ['sometimes', 'required', 'integer', 'min:1', 'max:100'],
+        ]);
+        $perPage = (int) ($validated['per_page'] ?? 15);
+        $users = $query->orderBy('id')->paginate($perPage);
 
         return UserResource::collection($users);
     }
