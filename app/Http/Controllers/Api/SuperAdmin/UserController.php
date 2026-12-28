@@ -448,6 +448,12 @@ class UserController extends Controller
                     abort(422, 'Reassign supervised staff before deleting this manager');
                 }
 
+                if ($user->ownsFinancialRecords()) {
+                    return response()->json([
+                        'message' => 'Cannot delete an account with financial records',
+                    ], 422);
+                }
+
                 // Store user info before deletion for logging
                 $userId = $user->id;
                 $userName = $user->name;

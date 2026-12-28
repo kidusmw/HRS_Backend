@@ -13,7 +13,9 @@ use Illuminate\Support\Facades\Http;
 class ChapaClient
 {
     private PendingRequest $client;
+
     private string $baseUrl;
+
     private string $secretKey;
 
     public function __construct()
@@ -26,7 +28,7 @@ class ChapaClient
         }
 
         $this->client = Http::withHeaders([
-            'Authorization' => 'Bearer ' . $this->secretKey,
+            'Authorization' => 'Bearer '.$this->secretKey,
             'Content-Type' => 'application/json',
         ])->timeout(30);
     }
@@ -34,7 +36,8 @@ class ChapaClient
     /**
      * Initiate a payment with Chapa
      *
-     * @param InitiateChapaPaymentRequestDto $dto Must include txRef (internal transaction reference)
+     * @param  InitiateChapaPaymentRequestDto  $dto  Must include txRef (internal transaction reference)
+     *
      * @throws ChapaRequestFailedException
      */
     public function initiatePayment(InitiateChapaPaymentRequestDto $dto): InitiateChapaPaymentResponseDto
@@ -58,8 +61,9 @@ class ChapaClient
         try {
             $response = $this->client->post("{$this->baseUrl}/transaction/initialize", $payload);
 
-            if (!$response->successful()) {
+            if (! $response->successful()) {
                 $errorMessage = $response->json('message') ?? 'Failed to initiate Chapa payment';
+
                 throw new ChapaRequestFailedException(
                     $errorMessage,
                     $response->json() ?? []
@@ -69,7 +73,7 @@ class ChapaClient
             $data = $response->json('data');
             $checkoutUrl = $data['checkout_url'] ?? null;
 
-            if (!$checkoutUrl) {
+            if (! $checkoutUrl) {
                 throw new ChapaRequestFailedException(
                     'Chapa response missing checkout_url',
                     $response->json() ?? []
@@ -85,7 +89,7 @@ class ChapaClient
             throw $e;
         } catch (\Exception $e) {
             throw new ChapaRequestFailedException(
-                'Failed to communicate with Chapa API: ' . $e->getMessage(),
+                'Failed to communicate with Chapa API: '.$e->getMessage(),
                 [],
                 $e
             );
@@ -102,8 +106,9 @@ class ChapaClient
         try {
             $response = $this->client->get("{$this->baseUrl}/transaction/verify/{$txRef}");
 
-            if (!$response->successful()) {
+            if (! $response->successful()) {
                 $errorMessage = $response->json('message') ?? 'Failed to verify Chapa payment';
+
                 throw new ChapaVerificationFailedException(
                     $errorMessage,
                     $response->json() ?? []
@@ -122,7 +127,7 @@ class ChapaClient
             throw $e;
         } catch (\Exception $e) {
             throw new ChapaVerificationFailedException(
-                'Failed to communicate with Chapa API: ' . $e->getMessage(),
+                'Failed to communicate with Chapa API: '.$e->getMessage(),
                 [],
                 $e
             );
@@ -130,46 +135,39 @@ class ChapaClient
     }
 
     /**
-     * Refund a payment (if supported by Chapa)
-     * Note: Check Chapa documentation for refund endpoint availability
-     *
-     * @throws ChapaRequestFailedException
+     * The path takes Chapa's payment reference, not our merchant tx_ref.
+     * A successful POST acknowledges initiation, not completed settlement.
      */
-    public function refund(string $txRef, string $reason): VerifyChapaPaymentResponseDto
+    public function refund(string $providerPaymentReference, string $reason, string $amount, string $reference): array
     {
-        // Chapa may not have a direct refund endpoint
-        // This is a placeholder - adjust based on actual Chapa API documentation
-        try {
-            $response = $this->client->post("{$this->baseUrl}/transaction/refund", [
-                'tx_ref' => $txRef,
-                'reason' => $reason,
-            ]);
+        return $this->refundRequest('POST', '/refund/'.rawurlencode($providerPaymentReference), [
+            'reason' => $reason,
+            'amount' => $amount,
+            'reference' => $reference,
+        ]);
+    }
 
-            if (!$response->successful()) {
-                $errorMessage = $response->json('message') ?? 'Failed to refund Chapa payment';
-                throw new ChapaRequestFailedException(
-                    $errorMessage,
-                    $response->json() ?? []
-                );
+    public function verifyRefund(string $refundId): array
+    {
+        return $this->refundRequest('GET', '/refund/'.rawurlencode($refundId).'/verify');
+    }
+
+    private function refundRequest(string $method, string $path, array $payload = []): array
+    {
+        try {
+            $response = $this->client->send($method, $this->baseUrl.$path,
+                $method === 'POST' ? ['json' => $payload] : []);
+            $body = $response->json();
+
+            if (! $response->successful() || ! is_array($body)) {
+                throw new ChapaRequestFailedException('Chapa refund request failed', is_array($body) ? $body : []);
             }
 
-            $data = $response->json('data');
-            $status = $data['status'] ?? 'refunded';
-
-            return new VerifyChapaPaymentResponseDto(
-                txRef: $txRef,
-                chapaStatus: $status,
-                raw: $response->json() ?? []
-            );
+            return $body;
         } catch (ChapaRequestFailedException $e) {
             throw $e;
         } catch (\Exception $e) {
-            throw new ChapaRequestFailedException(
-                'Failed to communicate with Chapa API for refund: ' . $e->getMessage(),
-                [],
-                $e
-            );
+            throw new ChapaRequestFailedException('Failed to communicate with Chapa refund API', [], $e);
         }
     }
 }
-
