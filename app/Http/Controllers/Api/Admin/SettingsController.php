@@ -8,13 +8,14 @@ use App\Models\Hotel;
 use App\Models\HotelSetting;
 use App\Services\AuditLogger;
 use App\Support\Media;
+use Illuminate\Http\JsonResponse;
 
 class SettingsController extends Controller
 {
     /**
      * Get hotel settings for the admin's hotel
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * Returns all hotel-specific settings.
      * Returns default values if settings are not configured.
@@ -57,7 +58,7 @@ class SettingsController extends Controller
     /**
      * Update hotel settings for the admin's hotel
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      *
      * Updates hotel-specific settings.
      * Logs changes via AuditLogger.
