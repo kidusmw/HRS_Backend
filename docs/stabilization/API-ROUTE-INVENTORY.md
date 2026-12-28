@@ -16,18 +16,18 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/customer/hotels` | Feature/Customer/PublicHotelTest.php |
 | GET | `/api/customer/hotels/{id}` | Feature/Customer/PublicHotelTest.php |
 | GET | `/api/customer/hotels/{hotelId}/reviews` | Feature/Customer/HotelReviewTest.php |
-| GET | `/api/customer/hotels/{hotelId}/availability` | Feature/Customer/AvailabilityTest.php |
+| GET | `/api/customer/hotels/{hotelId}/availability` | Feature/Customer/AvailabilityTest.php; Feature/Receptionist/CP04AvailabilityOccupancyTest.php |
 | GET | `/api/customer/hotels/{hotelId}/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/customer/hotels/{hotelId}/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php |
-| POST | `/api/webhooks/chapa` | Feature/Payments/ChapaWebhookTest.php (HTTP signature denial); Feature/Payments/ChapaFulfillmentTest.php (direct action positive) |
-| GET | `/api/payments/chapa/verify` | Feature/Payments/PublicVerifyValidationTest.php; Feature/Payments/PaymentVerificationTest.php; Regression/PublicVerifyDefectsTest.php; Regression/VerificationReplayDefectsTest.php |
+| POST | `/api/webhooks/chapa` | Feature/Payments/ChapaWebhookTest.php (HTTP signature denial); Feature/Payments/ChapaFulfillmentTest.php (direct action positive); Feature/Payments/CP03WebhookSettlementTest.php; Feature/Payments/CP03CaptureRecoveryTest.php; Feature/Payments/CP03LateCaptureExpiryTest.php |
+| GET | `/api/payments/chapa/verify` | Feature/Payments/PublicVerifyValidationTest.php; Feature/Payments/PaymentVerificationTest.php; Feature/Payments/PublicVerifyIntegrityTest.php; Feature/Payments/VerificationReplayIntegrityTest.php; Feature/Payments/CP03SettlementTest.php |
 | POST | `/api/logout` | Feature/Auth/BearerProfileTest.php; Feature/Auth/LogoutContractTest.php; Feature/Auth/AccountVerificationBoundaryTest.php |
 | GET | `/api/profile` | Feature/Auth/BearerProfileTest.php |
 | PUT | `/api/profile` | Feature/Auth/BearerProfileTest.php; Feature/Auth/CredentialLifecycleTest.php |
 | PUT | `/api/profile/password` | Feature/Auth/ProfilePasswordTest.php |
-| POST | `/api/customer/reservation-intents` | Feature/Customer/ReservationIntentTest.php; Feature/Payments/CheckoutInitiationTest.php |
+| POST | `/api/customer/reservation-intents` | Feature/Customer/ReservationIntentTest.php; Feature/Payments/CheckoutInitiationTest.php; Feature/Payments/CP03CheckoutIntegrityTest.php |
 | GET | `/api/customer/payments/status` | Feature/Payments/ChapaFulfillmentTest.php |
-| POST | `/api/customer/payments/{paymentId}/refund` | Feature/Payments/RefundOwnershipTest.php (B01 candidate HTTP positive/denial); Feature/Payments/RefundEligibilityTest.php (direct action positive); Regression/RefundOutcomeDefectsTest.php (T03) |
+| POST | `/api/customer/payments/{paymentId}/refund` | Feature/Payments/RefundOwnershipTest.php (B01 candidate HTTP positive/denial); Feature/Payments/RefundEligibilityTest.php (direct action positive); Feature/Payments/RefundOutcomeIntegrityTest.php (T03); Feature/Payments/CP03RefundIntegrityTest.php |
 | GET | `/api/customer/reservations` | Feature/Customer/ReservationOwnershipTest.php |
 | GET | `/api/customer/reviews/mine` | Feature/Customer/HotelReviewTest.php |
 | POST | `/api/customer/reviews` | Feature/Customer/HotelReviewTest.php |
@@ -37,11 +37,11 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | POST | `/api/admin/users` | Feature/Admin/StaffManagementTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
 | GET | `/api/admin/users/{id}` | Feature/Admin/StaffManagementTest.php (HTTP positive); Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Manager/CP02IR03TenantIsolationTest.php |
 | PUT | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive, revocation and rollback); Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
-| DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive and recovery reassignment); Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
+| DELETE | `/api/admin/users/{id}` | Feature/Auth/RoleAccessTest.php (foreign denial); Feature/Auth/CredentialLifecycleTest.php (HTTP positive and recovery reassignment); Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php; Feature/Payments/CP03IR01AccountOwnershipTest.php |
 | GET | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | POST | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | GET | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial only) |
-| PUT | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial only) |
+| PUT | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (foreign denial); Feature/Receptionist/CP04CrossWriterOccupancyTest.php (occupancy denial and price-only control) |
 | DELETE | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial and confirmed protection only); Regression/RoomHistoryDefectsTest.php (pending CI retention invariant) |
 | GET | `/api/admin/payments` | Feature/Admin/PaymentIsolationTest.php |
 | GET | `/api/admin/payments/{id}` | Feature/Admin/PaymentIsolationTest.php |
@@ -69,7 +69,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | POST | `/api/manager/attendance` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
-| POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Regression/ManagerAndSettingsDefectsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
+| POST | `/api/manager/overrides` | Feature/Manager/AttendanceAndOverrideTest.php; Feature/Manager/CP04OverrideRollbackTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Receptionist/CP04InventorySafetyTest.php; Feature/Receptionist/CP04CrossWriterOccupancyTest.php; Feature/Manager/CP04OverrideOccupancyRollbackTest.php |
 | GET | `/api/manager/alerts` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/bookings` | Feature/Manager/HotelOperationsTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
 | GET | `/api/manager/reports` | Feature/Reports/HotelReportTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php |
@@ -79,16 +79,16 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/manager/activities` | Feature/Manager/AlertActivityTest.php; Feature/Manager/CP02IR03TenantIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
 | GET | `/api/receptionist/dashboard` | Feature/Reports/RoleDashboardTest.php |
 | GET | `/api/receptionist/rooms` | Feature/Receptionist/RoomOperationsTest.php |
-| GET | `/api/receptionist/rooms/available` | Feature/Receptionist/RoomOperationsTest.php |
-| PATCH | `/api/receptionist/rooms/{id}/status` | Feature/Receptionist/RoomOperationsTest.php |
+| GET | `/api/receptionist/rooms/available` | Feature/Receptionist/RoomOperationsTest.php; Feature/Receptionist/CP04AvailabilityOccupancyTest.php |
+| PATCH | `/api/receptionist/rooms/{id}/status` | Feature/Receptionist/RoomOperationsTest.php; Feature/Receptionist/CP04AvailabilityOccupancyTest.php |
 | GET | `/api/receptionist/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/receptionist/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php |
-| GET | `/api/receptionist/reservations` | Feature/Receptionist/RoomOperationsTest.php |
-| POST | `/api/receptionist/reservations` | Feature/Receptionist/WalkInTest.php; Feature/Receptionist/WalkInAccountIntegrityTest.php (promoted account regressions); Regression/KnownDataIntegrityDefectsTest.php; Concurrency/InventoryAndPaymentRaceTest.php |
-| PATCH | `/api/receptionist/reservations/{id}/confirm` | Feature/Receptionist/ReservationLifecycleTest.php |
-| PATCH | `/api/receptionist/reservations/{id}/cancel` | Feature/Receptionist/ReservationLifecycleTest.php |
-| PATCH | `/api/receptionist/reservations/{id}/check-in` | Feature/Receptionist/ReservationLifecycleTest.php |
-| PATCH | `/api/receptionist/reservations/{id}/check-out` | Feature/Receptionist/ReservationLifecycleTest.php |
+| GET | `/api/receptionist/reservations` | Feature/Receptionist/RoomOperationsTest.php; Feature/Payments/CP03AggregateIntegrityTest.php; Feature/Payments/CP03IR01PaymentProjectionTest.php |
+| POST | `/api/receptionist/reservations` | Feature/Receptionist/WalkInTest.php; Feature/Receptionist/WalkInAccountIntegrityTest.php (promoted account regressions); Feature/Receptionist/CP04WalkInRollbackTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Concurrency/InventoryAndPaymentRaceTest.php; Feature/Receptionist/CP04WalkInCalendarTest.php; Feature/Receptionist/CP04WalkInCalendarBoundaryTest.php |
+| PATCH | `/api/receptionist/reservations/{id}/confirm` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php |
+| PATCH | `/api/receptionist/reservations/{id}/cancel` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php |
+| PATCH | `/api/receptionist/reservations/{id}/check-in` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Feature/Receptionist/CP04InventorySafetyTest.php |
+| PATCH | `/api/receptionist/reservations/{id}/check-out` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Feature/Receptionist/CP04AvailabilityOccupancyTest.php |
 | GET | `/api/receptionist/reports` | Feature/Reports/HotelReportTest.php |
 | GET | `/api/super_admin/dashboard/metrics` | Feature/SuperAdmin/DashboardTest.php |
 | GET | `/api/super_admin/users` | Feature/SuperAdmin/UserControllerTest.php |
@@ -98,7 +98,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | PATCH | `/api/super_admin/users/{id}/activate` | Feature/SuperAdmin/UserControllerTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php |
 | PATCH | `/api/super_admin/users/{id}/deactivate` | Feature/SuperAdmin/UserControllerTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php |
 | POST | `/api/super_admin/users/{id}/reset-password` | Feature/SuperAdmin/UserControllerTest.php; Feature/SuperAdmin/PasswordResetSecurityTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Concurrency/CredentialRaceTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php |
-| DELETE | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
+| DELETE | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php; Feature/Payments/CP03IR01AccountOwnershipTest.php |
 | GET | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php |
 | POST | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
 | GET | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |

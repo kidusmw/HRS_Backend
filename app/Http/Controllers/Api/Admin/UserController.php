@@ -293,6 +293,12 @@ class UserController extends Controller
                 return response()->json(['message' => 'Reassign supervised staff before deleting this manager'], 422);
             }
 
+            if ($staffUser->ownsFinancialRecords()) {
+                return response()->json([
+                    'message' => 'Cannot delete an account with financial records',
+                ], 422);
+            }
+
             $staffUser->delete();
 
             return response()->json([

@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers\Api\Receptionist;
 
+use App\Enums\RoomStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Room;
-use App\Models\Reservation;
-use App\Enums\RoomStatus;
 use App\Services\AuditLogger;
+use App\Support\BookingInventory;
+use App\Support\CurrentWriteAuthority;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
@@ -16,9 +19,9 @@ class RoomController extends Controller
 {
     /**
      * Get all rooms for the receptionist's hotel
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
-     * 
+     *
+     * @return JsonResponse
+     *
      * Returns a paginated list of rooms for the hotel.
      * Supports filtering by search, type, and status.
      */
@@ -32,12 +35,13 @@ class RoomController extends Controller
             'hotel_id' => $hotelId,
         ]);
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             Log::warning('Receptionist rooms list accessed without hotel_id', [
                 'receptionist_id' => $user->id,
             ]);
+
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -47,7 +51,7 @@ class RoomController extends Controller
         if ($search = $request->string('search')->toString()) {
             $query->where(function ($q) use ($search) {
                 $q->where('type', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%");
+                    ->orWhere('description', 'like', "%{$search}%");
             });
         }
 
@@ -85,9 +89,8 @@ class RoomController extends Controller
     /**
      * Update room status only
      * Receptionists can only update status, not other room details
-     * @param Request $request
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function updateStatus(Request $request, int $id)
     {
@@ -100,107 +103,110 @@ class RoomController extends Controller
             'room_id' => $id,
         ]);
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             Log::warning('Receptionist room status update without hotel_id', [
                 'receptionist_id' => $user->id,
                 'room_id' => $id,
             ]);
+
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
-        $room = Room::where('id', $id)
-            ->where('hotel_id', $hotelId)
-            ->first();
+        return DB::transaction(function () use ($request, $hotelId, $id) {
+            $user = CurrentWriteAuthority::requireCurrent($request, lock: true);
 
-        if (!$room) {
-            Log::warning('Receptionist attempted to update non-existent room', [
+            $room = Room::where('id', $id)
+                ->where('hotel_id', $hotelId)
+                ->first();
+
+            if (! $room) {
+                Log::warning('Receptionist attempted to update non-existent room', [
+                    'receptionist_id' => $user->id,
+                    'hotel_id' => $hotelId,
+                    'room_id' => $id,
+                ]);
+
+                return response()->json([
+                    'message' => 'Room not found',
+                ], 404);
+            }
+
+            $oldStatus = $room->status?->value ?? 'available';
+
+            // Validate status update
+            $validator = Validator::make($request->all(), [
+                'status' => 'required|in:available,occupied,maintenance,unavailable',
+            ]);
+
+            if ($validator->fails()) {
+                Log::warning('Receptionist room status update validation failed', [
+                    'receptionist_id' => $user->id,
+                    'room_id' => $id,
+                    'errors' => $validator->errors()->toArray(),
+                ]);
+
+                return response()->json([
+                    'message' => 'Validation failed',
+                    'errors' => $validator->errors(),
+                ], 422);
+            }
+
+            $newStatus = $request->input('status');
+
+            // Validate status value
+            $validStatuses = ['available', 'unavailable', 'occupied', 'maintenance'];
+            if (! in_array($newStatus, $validStatuses)) {
+                return response()->json([
+                    'message' => 'Invalid status. Must be one of: '.implode(', ', $validStatuses),
+                ], 422);
+            }
+
+            $hasCheckedInGuest = BookingInventory::hasCheckedInGuest($room->id);
+
+            if ($newStatus === 'occupied' && ! $hasCheckedInGuest) {
+                return response()->json([
+                    'message' => 'Cannot set room to occupied without a checked-in guest',
+                ], 422);
+            }
+
+            if ($newStatus !== 'occupied' && $hasCheckedInGuest) {
+                return response()->json([
+                    'message' => 'Cannot clear occupancy while a guest remains checked in',
+                ], 422);
+            }
+
+            // Update status field
+            $room->status = RoomStatus::from($newStatus);
+            $room->save();
+
+            Log::info('Receptionist room status updated successfully', [
                 'receptionist_id' => $user->id,
                 'hotel_id' => $hotelId,
                 'room_id' => $id,
+                'old_status' => $oldStatus,
+                'new_status' => $newStatus,
             ]);
-            return response()->json([
-                'message' => 'Room not found'
-            ], 404);
-        }
 
-        $oldStatus = $room->status?->value ?? 'available';
-        
-        // Validate status update
-        $validator = Validator::make($request->all(), [
-            'status' => 'required|in:available,occupied,maintenance,unavailable',
-        ]);
-
-        if ($validator->fails()) {
-            Log::warning('Receptionist room status update validation failed', [
-                'receptionist_id' => $user->id,
+            // Create audit log for room status update
+            AuditLogger::log('room.status.updated', $user, $hotelId, [
                 'room_id' => $id,
-                'errors' => $validator->errors()->toArray(),
+                'old_status' => $oldStatus,
+                'new_status' => $newStatus,
             ]);
+
             return response()->json([
-                'message' => 'Validation failed',
-                'errors' => $validator->errors()
-            ], 422);
-        }
-
-        $newStatus = $request->input('status');
-        
-        // Validate status value
-        $validStatuses = ['available', 'unavailable', 'occupied', 'maintenance'];
-        if (!in_array($newStatus, $validStatuses)) {
-            return response()->json([
-                'message' => 'Invalid status. Must be one of: ' . implode(', ', $validStatuses)
-            ], 422);
-        }
-        
-        // If setting to occupied, check if there's actually an active reservation
-        if ($newStatus === 'occupied') {
-            $hasActiveReservation = \App\Models\Reservation::where('room_id', $room->id)
-                ->whereIn('status', ['confirmed', 'checked_in'])
-                ->where('check_out', '>=', now())
-                ->exists();
-            
-            if (!$hasActiveReservation) {
-                Log::warning('Receptionist attempted to set room to occupied without active reservation', [
-                    'receptionist_id' => $user->id,
-                    'room_id' => $id,
-                ]);
-                return response()->json([
-                    'message' => 'Cannot set room to occupied without an active reservation'
-                ], 422);
-            }
-        }
-        
-        // Update status field
-        $room->status = \App\Enums\RoomStatus::from($newStatus);
-        $room->save();
-
-        Log::info('Receptionist room status updated successfully', [
-            'receptionist_id' => $user->id,
-            'hotel_id' => $hotelId,
-            'room_id' => $id,
-            'old_status' => $oldStatus,
-            'new_status' => $newStatus,
-        ]);
-
-        // Create audit log for room status update
-        AuditLogger::log('room.status.updated', $user, $hotelId, [
-            'room_id' => $id,
-            'old_status' => $oldStatus,
-            'new_status' => $newStatus,
-        ]);
-
-        return response()->json([
-            'message' => 'Room status updated successfully',
-            'data' => $this->transformRoom($room->fresh())
-        ]);
+                'message' => 'Room status updated successfully',
+                'data' => $this->transformRoom($room->fresh()),
+            ]);
+        });
     }
 
     /**
      * Get available rooms for a date range
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function available(Request $request)
     {
@@ -212,9 +218,9 @@ class RoomController extends Controller
             'hotel_id' => $hotelId,
         ]);
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -222,24 +228,24 @@ class RoomController extends Controller
         $checkOut = $request->input('check_out');
         $roomType = $request->input('room_type');
 
-        if (!$checkIn || !$checkOut) {
+        if (! $checkIn || ! $checkOut) {
             return response()->json([
-                'message' => 'check_in and check_out parameters are required (YYYY-MM-DD format)'
+                'message' => 'check_in and check_out parameters are required (YYYY-MM-DD format)',
             ], 400);
         }
 
         try {
-            $start = Carbon::parse($checkIn);
-            $end = Carbon::parse($checkOut);
+            $start = Carbon::parse($checkIn)->startOfDay();
+            $end = Carbon::parse($checkOut)->startOfDay();
         } catch (\Exception $e) {
             return response()->json([
-                'message' => 'Invalid date format. Use YYYY-MM-DD'
+                'message' => 'Invalid date format. Use YYYY-MM-DD',
             ], 400);
         }
 
-        if ($start->gt($end)) {
+        if ($start->gte($end)) {
             return response()->json([
-                'message' => 'Check-in date must be before or equal to check-out date'
+                'message' => 'Check-out date must be after check-in date',
             ], 400);
         }
 
@@ -247,7 +253,7 @@ class RoomController extends Controller
         // A reservation overlaps the requested range if:
         //   existing.check_in <= requested.check_out AND existing.check_out >= requested.check_in
         //
-        // Since reservations are stored as DATE, we compare date strings for consistency.
+        // Compare calendar dates rather than timestamp strings.
         $startDate = $start->toDateString();
         $endDate = $end->toDateString();
 
@@ -256,7 +262,7 @@ class RoomController extends Controller
             ->where('status', RoomStatus::AVAILABLE)
             ->when($roomType, fn ($q) => $q->where('type', $roomType))
             ->whereDoesntHave('reservations', function ($q) use ($startDate, $endDate) {
-                $q->whereIn('status', ['pending', 'confirmed', 'checked_in'])
+                $q->whereIn('status', BookingInventory::ACTIVE_STATUSES)
                     ->whereDate('check_in', '<=', $endDate)
                     ->whereDate('check_out', '>=', $startDate);
             });
@@ -275,8 +281,6 @@ class RoomController extends Controller
 
     /**
      * Transform room model to frontend format
-     * @param Room $room
-     * @return array
      */
     private function transformRoom(Room $room): array
     {
@@ -297,4 +301,3 @@ class RoomController extends Controller
         ];
     }
 }
-

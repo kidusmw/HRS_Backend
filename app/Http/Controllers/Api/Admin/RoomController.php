@@ -2,18 +2,23 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Enums\RoomStatus;
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\Room;
 use App\Models\Reservation;
+use App\Models\Room;
+use App\Support\BookingInventory;
+use App\Support\CurrentWriteAuthority;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class RoomController extends Controller
 {
     /**
      * Get all rooms for the admin's hotel
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
-     * 
+     *
+     * @return JsonResponse
+     *
      * Returns a paginated list of rooms for the hotel.
      * Supports filtering by search, type, and availability status.
      */
@@ -22,9 +27,9 @@ class RoomController extends Controller
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -34,7 +39,7 @@ class RoomController extends Controller
         if ($search = $request->string('search')->toString()) {
             $query->where(function ($q) use ($search) {
                 $q->where('type', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%");
+                    ->orWhere('description', 'like', "%{$search}%");
             });
         }
 
@@ -47,14 +52,14 @@ class RoomController extends Controller
         if ($status = $request->string('status')->toString()) {
             $query->where('status', $status);
         }
-        
+
         // Also support legacy isAvailable filter for backward compatibility (maps to status)
-        if (!is_null($request->input('isAvailable'))) {
+        if (! is_null($request->input('isAvailable'))) {
             $isAvailable = filter_var($request->input('isAvailable'), FILTER_VALIDATE_BOOLEAN);
             if ($isAvailable) {
-                $query->where('status', \App\Enums\RoomStatus::AVAILABLE);
+                $query->where('status', RoomStatus::AVAILABLE);
             } else {
-                $query->where('status', '!=', \App\Enums\RoomStatus::AVAILABLE);
+                $query->where('status', '!=', RoomStatus::AVAILABLE);
             }
         }
 
@@ -81,17 +86,17 @@ class RoomController extends Controller
 
     /**
      * Get a specific room
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function show(int $id)
     {
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -100,23 +105,23 @@ class RoomController extends Controller
             ->firstOrFail();
 
         return response()->json([
-            'data' => $this->transformRoom($room)
+            'data' => $this->transformRoom($room),
         ]);
     }
 
     /**
      * Create a new room
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function store(Request $request)
     {
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -142,7 +147,7 @@ class RoomController extends Controller
                 'price' => $validated['price'],
                 // status defaults to available for new rooms
                 // Availability is managed by receptionists/managers, not admins
-                'status' => \App\Enums\RoomStatus::AVAILABLE,
+                'status' => RoomStatus::AVAILABLE,
                 'capacity' => 1, // Guest capacity per room (default to 1, can be updated later if needed)
                 'description' => $validated['description'] ?? null,
             ]);
@@ -158,72 +163,84 @@ class RoomController extends Controller
 
     /**
      * Update a room
-     * @param Request $request
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function update(Request $request, int $id)
     {
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
-        $room = Room::where('id', $id)
-            ->where('hotel_id', $hotelId)
-            ->firstOrFail();
+        return DB::transaction(function () use ($request, $hotelId, $id) {
+            CurrentWriteAuthority::requireCurrent($request, lock: true);
 
-        // Validate input
-        $validated = $request->validate([
-            'type' => 'sometimes|string|max:255',
-            'price' => 'sometimes|numeric|min:0',
-            'status' => 'sometimes|string|in:available,unavailable,occupied,maintenance', // Optional - status managed by receptionists/managers
-            'capacity' => 'sometimes|integer|min:1', // Number of rooms of this type
-            'description' => 'nullable|string',
-        ]);
+            $room = Room::where('id', $id)
+                ->where('hotel_id', $hotelId)
+                ->firstOrFail();
 
-        // Update fields
-        // Note: status is not typically updated by admins - it's managed by receptionists/managers
-        if (isset($validated['type'])) {
-            $room->type = $validated['type'];
-        }
-        if (isset($validated['price'])) {
-            $room->price = $validated['price'];
-        }
-        if (isset($validated['status'])) {
-            $room->status = \App\Enums\RoomStatus::from($validated['status']);
-        }
-        if (isset($validated['capacity'])) {
-            $room->capacity = $validated['capacity']; // Number of rooms of this type
-        }
-        if (isset($validated['description'])) {
-            $room->description = $validated['description'];
-        }
+            // Validate input
+            $validated = $request->validate([
+                'type' => 'sometimes|string|max:255',
+                'price' => 'sometimes|numeric|min:0',
+                'status' => 'sometimes|string|in:available,unavailable,occupied,maintenance', // Optional - status managed by receptionists/managers
+                'capacity' => 'sometimes|integer|min:1', // Number of rooms of this type
+                'description' => 'nullable|string',
+            ]);
 
-        $room->save();
+            if (isset($validated['status'])) {
+                $hasCheckedInGuest = BookingInventory::hasCheckedInGuest($room->id);
+                if (($validated['status'] === 'occupied') !== $hasCheckedInGuest) {
+                    return response()->json([
+                        'message' => 'Room status must match current physical occupancy',
+                    ], 422);
+                }
+            }
 
-        return response()->json([
-            'data' => $this->transformRoom($room)
-        ]);
+            // Update fields
+            // Note: status is not typically updated by admins - it's managed by receptionists/managers
+            if (isset($validated['type'])) {
+                $room->type = $validated['type'];
+            }
+            if (isset($validated['price'])) {
+                $room->price = $validated['price'];
+            }
+            if (isset($validated['status'])) {
+                $room->status = RoomStatus::from($validated['status']);
+            }
+            if (isset($validated['capacity'])) {
+                $room->capacity = $validated['capacity']; // Number of rooms of this type
+            }
+            if (isset($validated['description'])) {
+                $room->description = $validated['description'];
+            }
+
+            $room->save();
+
+            return response()->json([
+                'data' => $this->transformRoom($room),
+            ]);
+        });
     }
 
     /**
      * Delete a room
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
+     *
+     * @return JsonResponse
      */
     public function destroy(int $id)
     {
         $user = auth()->user();
         $hotelId = $user->hotel_id;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -239,21 +256,19 @@ class RoomController extends Controller
 
         if ($hasActiveReservations) {
             return response()->json([
-                'message' => 'Cannot delete room with active reservations'
+                'message' => 'Cannot delete room with active reservations',
             ], 422);
         }
 
         $room->delete();
 
         return response()->json([
-            'message' => 'Room deleted successfully'
+            'message' => 'Room deleted successfully',
         ], 200);
     }
 
     /**
      * Transform room model to frontend format
-     * @param Room $room
-     * @return array
      */
     private function transformRoom(Room $room): array
     {
@@ -271,4 +286,3 @@ class RoomController extends Controller
         ];
     }
 }
-

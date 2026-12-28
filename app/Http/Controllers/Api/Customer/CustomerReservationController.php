@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\Customer;
 
-use App\Enums\PaymentTransactionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use Illuminate\Http\JsonResponse;
@@ -23,13 +22,7 @@ class CustomerReservationController extends Controller
             ->get();
 
         $data = $reservations->map(function ($reservation) {
-            // Calculate amount paid from completed/paid payments
-            $amountPaid = (float) $reservation->payments
-                ->whereIn('status', [
-                    PaymentTransactionStatus::PAID,
-                    PaymentTransactionStatus::COMPLETED,
-                ])
-                ->sum('amount');
+            $amountPaid = $reservation->capturedMinorUnits($reservation->payments) / 100;
 
             return [
                 'id' => $reservation->id,
@@ -42,7 +35,7 @@ class CustomerReservationController extends Controller
                 'status' => $reservation->status,
                 'totalAmount' => (float) ($reservation->total_amount ?? 0),
                 'amountPaid' => $amountPaid,
-                'currency' => $reservation->payments->first()?->currency ?? 'ETB',
+                'currency' => Reservation::CURRENCY,
                 'paymentStatus' => $reservation->payment_status?->value ?? 'pending',
                 'createdAt' => $reservation->created_at?->toIso8601String(),
             ];
