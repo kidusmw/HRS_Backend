@@ -82,7 +82,7 @@ class BootstrapStayFinder extends Command
             }
 
             $result = $connection->transaction(function () use ($connection, $name, $email, $phone, $password): string {
-                return $this->initialize($connection, $name, $email, $phone, $password);
+                return $this->createInitialAdministrator($connection, $name, $email, $phone, $password);
             });
         } catch (Throwable) {
             // Database exceptions can contain SQL bindings and credential material.
@@ -115,7 +115,7 @@ class BootstrapStayFinder extends Command
             && preg_match('/[^a-zA-Z0-9\s]/', $password);
     }
 
-    private function initialize(Connection $connection, string $name, string $email, string $phone, #[\SensitiveParameter] string $password): string
+    private function createInitialAdministrator(Connection $connection, string $name, string $email, string $phone, #[\SensitiveParameter] string $password): string
     {
         if ($connection->getDriverName() === 'pgsql') {
             // Transaction-scoped lock serializes cooperating bootstrap invocations.
