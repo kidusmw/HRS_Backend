@@ -1,4 +1,4 @@
-name: DB00 R03 PostgreSQL concurrency qualification
+name: DB00 R04 PostgreSQL qualification
 on:
   push:
     branches: [qualification/db00-r03]
@@ -30,15 +30,19 @@ jobs:
         env:
           SERVICE_ID: ${{ job.services.postgres.id }}
         run: docker exec -i "$SERVICE_ID" psql -U postgres -d stayfinder_qualification -v ON_ERROR_STOP=1 < docs/database/db00-r03/r02-catalog.sql
+      - name: Apply bounded R04 expiry guard
+        env:
+          SERVICE_ID: ${{ job.services.postgres.id }}
+        run: docker exec -i "$SERVICE_ID" psql -U postgres -d stayfinder_qualification -v ON_ERROR_STOP=1 < docs/database/db00-r03/r04-expiry.sql
       - name: Direct PostgreSQL sessions
         env:
           STAYFINDER_DB00_R03_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/stayfinder_qualification
-        run: python docs/database/db00-r03/race.py --target local --output r03-local.json
+        run: python docs/database/db00-r03/race.py --target local --output r04-local.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r03-local-results
-          path: r03-local.json
+          name: r04-local-results
+          path: r04-local.json
           if-no-files-found: warn
           retention-days: 7
   extended:
@@ -68,26 +72,30 @@ jobs:
         env:
           SERVICE_ID: ${{ job.services.postgres.id }}
         run: docker exec -i "$SERVICE_ID" psql -U postgres -d stayfinder_qualification -v ON_ERROR_STOP=1 < docs/database/db00-r03/r02-catalog.sql
+      - name: Apply bounded R04 expiry guard
+        env:
+          SERVICE_ID: ${{ job.services.postgres.id }}
+        run: docker exec -i "$SERVICE_ID" psql -U postgres -d stayfinder_qualification -v ON_ERROR_STOP=1 < docs/database/db00-r03/r04-expiry.sql
       - name: Extended race and recovery qualification
-        run: python docs/database/db00-r03/extended.py --output r03-extended.json
+        run: python docs/database/db00-r03/r04-extended.py --output r04-extended.json
       - name: Synthetic backup and restore
         env:
           SERVICE_ID: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          docker exec "$SERVICE_ID" pg_dump -U postgres -d stayfinder_qualification -Fc --schema=db00_r02 > r03-backup.dump
+          docker exec "$SERVICE_ID" pg_dump -U postgres -d stayfinder_qualification -Fc --schema=db00_r02 > r04-backup.dump
           docker exec "$SERVICE_ID" createdb -U postgres stayfinder_restore
           docker exec "$SERVICE_ID" psql -U postgres -d stayfinder_restore -v ON_ERROR_STOP=1 -c "CREATE EXTENSION btree_gist"
-          docker exec -i "$SERVICE_ID" pg_restore -U postgres -d stayfinder_restore --exit-on-error < r03-backup.dump
-          python docs/database/db00-r03/extended.py --restore --output r03-restore.json
+          docker exec -i "$SERVICE_ID" pg_restore -U postgres -d stayfinder_restore --exit-on-error < r04-backup.dump
+          python docs/database/db00-r03/r04-extended.py --restore --output r04-restore.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r03-extended-results
+          name: r04-extended-results
           path: |
-            r03-extended.json
-            r03-restore.json
-            r03-backup.dump
+            r04-extended.json
+            r04-restore.json
+            r04-backup.dump
           if-no-files-found: warn
           retention-days: 7
   neon:
@@ -114,7 +122,7 @@ jobs:
           python-version: '3.12'
       - if: steps.gate.outputs.enabled == 'true'
         run: python -m pip install 'psycopg[binary]==3.2.13'
-      - name: Direct Neon sessions
+      - name: Direct Neon R02 sessions (separate gate)
         if: steps.gate.outputs.enabled == 'true'
         run: python docs/database/db00-r03/race.py --target neon --output r03-neon.json
       - uses: actions/upload-artifact@v4
