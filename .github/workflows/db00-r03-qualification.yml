@@ -41,6 +41,54 @@ jobs:
           path: r03-local.json
           if-no-files-found: warn
           retention-days: 7
+  extended:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: stayfinder_qualification
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d stayfinder_qualification"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      STAYFINDER_DB00_R03_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/stayfinder_qualification
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'psycopg[binary]==3.2.13'
+      - name: Install frozen R02 catalog
+        env:
+          SERVICE_ID: ${{ job.services.postgres.id }}
+        run: docker exec -i "$SERVICE_ID" psql -U postgres -d stayfinder_qualification -v ON_ERROR_STOP=1 < docs/database/db00-r03/r02-catalog.sql
+      - name: Extended race and recovery qualification
+        run: python docs/database/db00-r03/extended.py --output r03-extended.json
+      - name: Synthetic backup and restore
+        env:
+          SERVICE_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$SERVICE_ID" pg_dump -U postgres -d stayfinder_qualification -Fc --schema=db00_r02 > r03-backup.dump
+          docker exec "$SERVICE_ID" createdb -U postgres stayfinder_restore
+          docker exec -i "$SERVICE_ID" pg_restore -U postgres -d stayfinder_restore --exit-on-error < r03-backup.dump
+          python docs/database/db00-r03/extended.py --restore --output r03-restore.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r03-extended-results
+          path: |
+            r03-extended.json
+            r03-restore.json
+            r03-backup.dump
+          if-no-files-found: warn
+          retention-days: 7
   neon:
     runs-on: ubuntu-latest
     timeout-minutes: 8
