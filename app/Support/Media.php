@@ -113,6 +113,7 @@ class Media
         }
 
         $appUrl = rtrim((string) config('app.url'), '/');
+
         return $appUrl.$generated;
     }
 
@@ -146,5 +147,3 @@ class Media
         }
     }
 }
-
-

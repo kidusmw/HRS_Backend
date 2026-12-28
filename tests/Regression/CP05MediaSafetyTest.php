@@ -109,7 +109,10 @@ it('T17 preserves old logo bytes and reference if replacement persistence fails'
         'hotel-logo' => '/api/admin/hotel-logo',
         'settings' => '/api/admin/settings',
     };
-    $this->call($endpoint === 'settings' ? 'PUT' : 'POST', $url, [], [], ['logo' => cp05MediaPng()], ['HTTP_ACCEPT' => 'application/json'])->assertServerError();
+    $response = $endpoint === 'settings'
+        ? $this->put($url, ['logo' => cp05MediaPng()], ['Accept' => 'application/json'])
+        : $this->post($url, ['logo' => cp05MediaPng()], ['Accept' => 'application/json']);
+    $response->assertServerError();
     expect($reached)->toBeTrue()
         ->and($system ? SystemSetting::getValue('system_logo_path') : $this->hotel->fresh()->logo_path)->toBe($path)
         ->and(Storage::disk('public')->get($path))->toBe('old logo bytes')
