@@ -23,7 +23,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/payments/chapa/verify` | Feature/Payments/PublicVerifyValidationTest.php; Feature/Payments/PaymentVerificationTest.php; Feature/Payments/PublicVerifyIntegrityTest.php; Feature/Payments/VerificationReplayIntegrityTest.php; Feature/Payments/CP03SettlementTest.php |
 | POST | `/api/logout` | Feature/Auth/BearerProfileTest.php; Feature/Auth/LogoutContractTest.php; Feature/Auth/AccountVerificationBoundaryTest.php |
 | GET | `/api/profile` | Feature/Auth/BearerProfileTest.php |
-| PUT | `/api/profile` | Feature/Auth/BearerProfileTest.php; Feature/Auth/CredentialLifecycleTest.php |
+| PUT | `/api/profile` | Feature/Auth/BearerProfileTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/Admin/CP05IR01MediaTest.php |
 | PUT | `/api/profile/password` | Feature/Auth/ProfilePasswordTest.php |
 | POST | `/api/customer/reservation-intents` | Feature/Customer/ReservationIntentTest.php; Feature/Payments/CheckoutInitiationTest.php; Feature/Payments/CP03CheckoutIntegrityTest.php |
 | GET | `/api/customer/payments/status` | Feature/Payments/ChapaFulfillmentTest.php |
@@ -51,11 +51,11 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | POST | `/api/admin/backups` | Feature/Admin/HotelBackupTest.php |
 | GET | `/api/admin/backups/{id}/download` | Feature/Admin/HotelBackupTest.php |
 | GET | `/api/admin/hotel-images` | Feature/Admin/MediaManagementTest.php |
-| POST | `/api/admin/hotel-images` | Feature/Admin/MediaManagementTest.php; Feature/Admin/CP05MediaSafetyTest.php; Feature/Admin/MediaIntegrityDefectsTest.php |
+| POST | `/api/admin/hotel-images` | Feature/Admin/MediaManagementTest.php; Feature/Admin/CP05MediaSafetyTest.php; Feature/Admin/MediaIntegrityDefectsTest.php; Feature/Admin/CP05IR01MediaTest.php |
 | PUT | `/api/admin/hotel-images/{id}` | Feature/Admin/MediaManagementTest.php |
 | DELETE | `/api/admin/hotel-images/{id}` | Feature/Admin/MediaManagementTest.php; Feature/Admin/CP05MediaSafetyTest.php |
 | GET | `/api/admin/room-images` | Feature/Admin/MediaManagementTest.php |
-| POST | `/api/admin/room-images` | Feature/Admin/MediaManagementTest.php; Feature/Admin/CP05MediaSafetyTest.php; Feature/Admin/MediaIntegrityDefectsTest.php |
+| POST | `/api/admin/room-images` | Feature/Admin/MediaManagementTest.php; Feature/Admin/CP05MediaSafetyTest.php; Feature/Admin/MediaIntegrityDefectsTest.php; Feature/Admin/CP05IR01MediaTest.php |
 | PUT | `/api/admin/room-images/{id}` | Feature/Admin/MediaManagementTest.php |
 | DELETE | `/api/admin/room-images/{id}` | Feature/Admin/MediaManagementTest.php; Feature/Admin/CP05MediaSafetyTest.php |
 | GET | `/api/admin/settings` | Feature/Admin/HotelSettingsTest.php |
