@@ -106,6 +106,8 @@ it('S11 excludes raw contact, special requests and arbitrary input from walk-in 
 it('DB02-B searches exact reservation IDs and text without crossing hotel scope', function () {
     $this->postJson('/api/receptionist/reservations', $this->payload)->assertCreated();
     $own = Reservation::sole();
+    // Search includes guest account email; remove random UUID digits from this fixture.
+    $own->user->update(['email' => 'own-guest@walkin.local']);
     $otherHotel = Hotel::factory()->create();
     $otherRoom = Room::factory()->create(['hotel_id' => $otherHotel->id, 'price' => 100, 'status' => RoomStatus::AVAILABLE]);
     $otherActor = User::factory()->create(['role' => UserRole::RECEPTIONIST, 'hotel_id' => $otherHotel->id]);

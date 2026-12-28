@@ -13,6 +13,7 @@ on:
       - 'tooling/**'
       - 'stabilization/**'
       - 'modernization/**'
+      - 'qualification/db02-laravel-pgsql'
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
@@ -26,7 +27,7 @@ on:
           - xdebug
         default: none
       include_mysql:
-        description: 'Opt in to preserved MySQL qualification (not required for SQLite stabilization)'
+        description: 'Opt in to preserved MySQL qualification (historical opt-in; PostgreSQL is authoritative)'
         type: boolean
         default: false
 
@@ -45,9 +46,22 @@ jobs:
     timeout-minutes: ${{ matrix.suite == 'coverage' && 30 || 15 }}
     strategy:
       fail-fast: false
-      # Keep engine-specific evidence available by explicit opt-in; push runs use SQLite only.
-      matrix: ${{ fromJSON(format('{{"include":[{0}{1}{2}]}}', '{"database":"sqlite","suite":"baseline"},{"database":"sqlite","suite":"regression"},{"database":"sqlite","suite":"mutation"},{"database":"sqlite","suite":"style"},{"database":"sqlite","suite":"routes"}', inputs.include_mysql && ',{"database":"mysql","suite":"baseline"},{"database":"mysql","suite":"regression"},{"database":"mysql","suite":"concurrency"},{"database":"mysql","suite":"security-concurrency"},{"database":"mysql","suite":"restore"},{"database":"mysql","suite":"archive"}' || '', (inputs.coverage_mode == 'pcov' || inputs.coverage_mode == 'xdebug') && ',{"database":"sqlite","suite":"coverage"}' || '')) }}
+      # Keep engine-specific evidence available by explicit opt-in; push runs use PostgreSQL only.
+      matrix: ${{ fromJSON(format('{{"include":[{0}{1}{2}]}}', '{"database":"pgsql","suite":"baseline"},{"database":"pgsql","suite":"regression"},{"database":"pgsql","suite":"mutation"},{"database":"pgsql","suite":"style"},{"database":"pgsql","suite":"routes"}', inputs.include_mysql && ',{"database":"mysql","suite":"baseline"},{"database":"mysql","suite":"regression"},{"database":"mysql","suite":"concurrency"},{"database":"mysql","suite":"security-concurrency"},{"database":"mysql","suite":"restore"},{"database":"mysql","suite":"archive"}' || '', (inputs.coverage_mode == 'pcov' || inputs.coverage_mode == 'xdebug') && ',{"database":"pgsql","suite":"coverage"}' || '')) }}
     services:
+      postgres:
+        image: ${{ matrix.database == 'pgsql' && 'postgres:16.16' || '' }}
+        env:
+          POSTGRES_DB: hrs_db02_ci
+          POSTGRES_USER: hrs_db02_ci
+          POSTGRES_PASSWORD: ci-only-disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hrs_db02_ci -d hrs_db02_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
       mysql:
         image: ${{ matrix.database == 'mysql' && 'mysql:8.0' || '' }}
         env:
@@ -68,11 +82,12 @@ jobs:
       APP_DEBUG: "false"
       APP_URL: http://localhost
       DB_CONNECTION: ${{ matrix.database }}
-      DB_DATABASE: ${{ matrix.database == 'sqlite' && ':memory:' || 'hrs_ci' }}
+      DB_DATABASE: ${{ matrix.database == 'pgsql' && 'hrs_db02_ci' || 'hrs_ci' }}
       DB_HOST: 127.0.0.1
-      DB_PORT: "3306"
-      DB_USERNAME: hrs_ci
-      DB_PASSWORD: ci-only-password
+      DB_PORT: ${{ matrix.database == 'pgsql' && '5432' || '3306' }}
+      DB_USERNAME: ${{ matrix.database == 'pgsql' && 'hrs_db02_ci' || 'hrs_ci' }}
+      DB_PASSWORD: ${{ matrix.database == 'pgsql' && 'ci-only-disposable' || 'ci-only-password' }}
+      DB_URL: ""
       # Override the production Aiven CA path only for the disposable CI service.
       MYSQL_ATTR_SSL_CA: ""
       CACHE_STORE: array
@@ -96,7 +111,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_pgsql, pdo_mysql
           coverage: ${{ matrix.suite == 'coverage' && inputs.coverage_mode || 'none' }}
           tools: composer:v2
       - name: Prepare isolated application
@@ -114,14 +129,14 @@ jobs:
       - name: Clear cached config and verify database target
         run: |
           php artisan config:clear
-          php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); $connection = config("database.default"); $db = config("database.connections.".$connection.".database"); if (config("database.connections.".$connection.".url") || ($connection === "mysql" && ((string) config("database.connections.mysql.port") !== "3306" || config("database.connections.mysql.unix_socket")))) { exit(1); } if (($connection === "sqlite" && $db === ":memory:") || ($connection === "mysql" && $db === "hrs_ci" && config("database.connections.mysql.host") === "127.0.0.1")) { echo "Isolated database verified: $connection / $db\n"; } else { exit(1); }'
+          php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); $n = config("database.default"); $c = config("database.connections.".$n); if ($n !== getenv("DB_CONNECTION") || !empty($c["url"]) || $c["host"] !== "127.0.0.1") exit(1); if ($n === "pgsql" && $c["database"] === "hrs_db02_ci" && $c["username"] === "hrs_db02_ci" && (string) $c["port"] === "5432") { $r = Illuminate\Support\Facades\DB::selectOne("SELECT current_database() AS db, current_user AS usr, version() AS version"); if ($r->db !== "hrs_db02_ci" || $r->usr !== "hrs_db02_ci") exit(1); echo json_encode($r), PHP_EOL; } elseif ($n === "mysql" && $c["database"] === "hrs_ci" && (string) $c["port"] === "3306" && empty($c["unix_socket"])) { echo "Isolated legacy MySQL target verified\n"; } else exit(1);'
       - name: Run normal Pest suite
         id: baseline
         if: matrix.suite == 'baseline'
         run: vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations --log-junit="$RUNNER_TEMP/hrs-junit/baseline.xml"
       - name: Rehearse verification redirects with actual cached configuration
         id: cached_config
-        if: matrix.database == 'sqlite' && matrix.suite == 'baseline'
+        if: matrix.database == 'pgsql' && matrix.suite == 'baseline'
         run: |
           export APP_CONFIG_CACHE="$RUNNER_TEMP/hrs-cp02-config.php"
           trap 'rm -f "$APP_CONFIG_CACHE"' EXIT
@@ -204,6 +219,16 @@ jobs:
         run: |
           php artisan route:list --path=api --json > build/evidence/routes.json
           python3 tests/Support/check-route-inventory.py build/evidence/routes.json
+
+      - name: Verify PostgreSQL migration records after test execution
+        if: always() && matrix.database == 'pgsql' && ((matrix.suite == 'baseline' && (steps.baseline.outcome == 'success' || steps.baseline.outcome == 'failure')) || (matrix.suite == 'regression' && (steps.regression.outcome == 'success' || steps.regression.outcome == 'failure')))
+        env:
+          DB02_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          count=$(docker exec "$DB02_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U hrs_db02_ci -d hrs_db02_ci -Atqc 'SELECT count(*) FROM migrations')
+          expected=$(find database/migrations -maxdepth 1 -name '*.php' | wc -l | tr -d ' ')
+          echo "Pest PostgreSQL migration count: $count / $expected"
+          test "$count" = "$expected"
 
       - name: Build structured test evidence
         if: always() && contains(fromJSON('["baseline","regression","mutation","routes","style"]'), matrix.suite)

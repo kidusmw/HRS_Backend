@@ -73,7 +73,7 @@ def collect(raw, out):
     outcomes = {name: os.environ.get(name.upper().replace("-", "_") + "_OUTCOME", "")
                 for name in ("baseline", "cached-config", "regression", "mutation", "routes", "style")}
     required = [suite] if suite in ("baseline", "regression") else []
-    if suite == "baseline" and db == "sqlite":
+    if suite == "baseline" and db in ("pgsql", "sqlite"):
         required.append("cached-config")
     manifest = {"revision": os.environ.get("GITHUB_SHA"), "ref": os.environ.get("GITHUB_REF"),
                 "run_id": os.environ.get("GITHUB_RUN_ID"), "attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
