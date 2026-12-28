@@ -45,12 +45,12 @@ class DashboardController extends Controller
             ->where(function ($query) {
                 // Currently checked-in guests
                 $query->where('status', 'checked_in')
-                        // OR confirmed reservations that are currently active (check-in <= today <= check-out)
-                        ->orWhere(function ($q) {
-                          $q->where('status', 'confirmed')
+                    // OR confirmed reservations that are currently active (check-in <= today <= check-out)
+                    ->orWhere(function ($q) {
+                        $q->where('status', 'confirmed')
                             ->where('check_in', '<=', now())
                             ->where('check_out', '>=', now());
-                      });
+                    });
             })
             ->distinct('room_id')
             ->count('room_id');
@@ -65,12 +65,12 @@ class DashboardController extends Controller
             ->where(function ($query) {
                 // Currently checked-in guests
                 $query->where('status', 'checked_in')
-                        // OR confirmed reservations that are currently active (check-in <= today <= check-out)
-                        ->orWhere(function ($q) {
-                          $q->where('status', 'confirmed')
+                    // OR confirmed reservations that are currently active (check-in <= today <= check-out)
+                    ->orWhere(function ($q) {
+                        $q->where('status', 'confirmed')
                             ->where('check_in', '<=', now())
                             ->where('check_out', '>=', now());
-                      });
+                    });
             })
             ->pluck('room_id')
             ->unique()
@@ -120,11 +120,11 @@ class DashboardController extends Controller
         })
             ->where(function ($query) {
                 $query->where('status', 'checked_in')
-                        ->orWhere(function ($q) {
-                          $q->where('status', 'confirmed')
+                    ->orWhere(function ($q) {
+                        $q->where('status', 'confirmed')
                             ->where('check_in', '<=', now())
                             ->where('check_out', '>=', now());
-                      });
+                    });
             })
             ->count();
 
@@ -218,21 +218,21 @@ class DashboardController extends Controller
                 ->where(function ($query) use ($currentWeekStart, $weekEnd) {
                     // Checked-in guests (always count as occupied)
                     $query->where('status', 'checked_in')
-                            // OR confirmed reservations that overlap with this week
-                            ->orWhere(function ($q) use ($currentWeekStart, $weekEnd) {
-                              $q->where('status', 'confirmed')
+                        // OR confirmed reservations that overlap with this week
+                        ->orWhere(function ($q) use ($currentWeekStart, $weekEnd) {
+                            $q->where('status', 'confirmed')
                                 ->where(function ($subQ) use ($currentWeekStart, $weekEnd) {
                                     // Reservation starts in this week
                                     $subQ->whereBetween('check_in', [$currentWeekStart, $weekEnd])
-                                            // OR reservation ends in this week
-                                            ->orWhereBetween('check_out', [$currentWeekStart, $weekEnd])
-                                            // OR reservation spans the entire week
-                                            ->orWhere(function ($spanQ) use ($currentWeekStart, $weekEnd) {
-                                             $spanQ->where('check_in', '<=', $currentWeekStart)
-                                                   ->where('check_out', '>=', $weekEnd);
-                                         });
+                                        // OR reservation ends in this week
+                                        ->orWhereBetween('check_out', [$currentWeekStart, $weekEnd])
+                                        // OR reservation spans the entire week
+                                        ->orWhere(function ($spanQ) use ($currentWeekStart, $weekEnd) {
+                                            $spanQ->where('check_in', '<=', $currentWeekStart)
+                                                ->where('check_out', '>=', $weekEnd);
+                                        });
                                 });
-                          });
+                        });
                 })
                 ->distinct('room_id')
                 ->count('room_id');

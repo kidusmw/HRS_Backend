@@ -47,12 +47,12 @@ class MetricService
         $occupiedRooms = Reservation::where(function ($query) use ($today) {
             // Currently checked-in guests (always count as occupied)
             $query->where('status', 'checked_in')
-                    // OR confirmed reservations that are currently active
-                    ->orWhere(function ($q) use ($today) {
-                      $q->where('status', 'confirmed')
+                // OR confirmed reservations that are currently active
+                ->orWhere(function ($q) use ($today) {
+                    $q->where('status', 'confirmed')
                         ->whereDate('check_in', '<=', $today)
                         ->whereDate('check_out', '>=', $today);
-                  });
+                });
         })
             ->distinct('room_id')
             ->count('room_id');
@@ -64,12 +64,12 @@ class MetricService
         $roomsWithActiveReservations = Reservation::where(function ($query) use ($today) {
             // Currently checked-in guests
             $query->where('status', 'checked_in')
-                    // OR confirmed reservations that are currently active
-                    ->orWhere(function ($q) use ($today) {
-                      $q->where('status', 'confirmed')
+                // OR confirmed reservations that are currently active
+                ->orWhere(function ($q) use ($today) {
+                    $q->where('status', 'confirmed')
                         ->whereDate('check_in', '<=', $today)
                         ->whereDate('check_out', '>=', $today);
-                  });
+                });
         })
             ->pluck('room_id')
             ->unique()
