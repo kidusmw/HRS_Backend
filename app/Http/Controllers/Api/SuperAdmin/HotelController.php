@@ -29,7 +29,7 @@ class HotelController extends Controller
 
     public function index(Request $request)
     {
-        $query = Hotel::with('primaryAdmin');
+        $query = Hotel::with('primaryAdmin')->withCount('rooms');
 
         /**
          * Search by name, city, or country

@@ -37,7 +37,8 @@ class UserController extends Controller
 
         $query = User::where('hotel_id', $hotelId)
             ->whereIn('role', [UserRole::RECEPTIONIST, UserRole::MANAGER])
-            ->with(['hotel', 'supervisor']);
+            ->with(['hotel', 'supervisor'])
+            ->withLastRecordedLogin();
 
         // Search by name or email
         if ($search = $request->string('search')->toString()) {

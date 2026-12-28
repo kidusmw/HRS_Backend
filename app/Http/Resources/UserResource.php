@@ -22,7 +22,8 @@ class UserResource extends JsonResource
             'hotelId' => $this->hotel_id,
             'hotelName' => $this->hotel?->name,
             'isActive' => $this->active,
-            'lastActiveAt' => $this->created_at?->toIso8601String(),
+            // Last observed successful login, not general activity or online presence.
+            'lastActiveAt' => $this->lastRecordedLoginAt()?->toIso8601String(),
             'phoneNumber' => $this->phone_number ?? null,
             'avatarUrl' => Media::url($this->avatar_path),
             'emailVerifiedAt' => $this->email_verified_at?->toIso8601String(),

@@ -6,11 +6,13 @@ namespace App\Models;
 use App\Enums\UserRole;
 use App\Notifications\ResetPasswordNotification;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
@@ -60,6 +62,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'last_login_at' => 'datetime',
             'password' => 'hashed',
             'active' => 'boolean',
             'role' => UserRole::class,
@@ -87,6 +90,23 @@ class User extends Authenticatable
     public function auditLogs(): HasMany
     {
         return $this->hasMany(AuditLog::class);
+    }
+
+    public function scopeWithLastRecordedLogin(Builder $query): Builder
+    {
+        return $query->withMax([
+            'auditLogs as last_login_at' => fn (Builder $logs) => $logs->where('action', 'user.login'),
+        ], 'timestamp');
+    }
+
+    public function lastRecordedLoginAt(): ?Carbon
+    {
+        if (array_key_exists('last_login_at', $this->getAttributes())) {
+            return $this->last_login_at;
+        }
+
+        return $this->auditLogs()->where('action', 'user.login')
+            ->orderByDesc('timestamp')->first(['timestamp'])?->timestamp;
     }
 
     public function reservations(): HasMany
