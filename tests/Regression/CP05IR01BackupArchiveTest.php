@@ -19,14 +19,14 @@ function cp05Ir01Archive(array $entries, ?string $symlink = null): string
         }
         foreach ($entries as $name => $bytes) {
             $added = str_ends_with($name, '/') ? $zip->addEmptyDir(rtrim($name, '/')) : $zip->addFromString($name, $bytes);
-            if (! $added) {
+            if ($added === false) {
                 throw new RuntimeException('Cannot add fixture ZIP member');
             }
         }
         if ($symlink !== null) {
             $zip->setExternalAttributesName($symlink, ZipArchive::OPSYS_UNIX, 0120777 << 16);
         }
-        if (! $zip->close()) {
+        if ($zip->close() === false) {
             throw new RuntimeException('Cannot close fixture ZIP');
         }
 

@@ -16,7 +16,7 @@ function cp05BoundaryArchive(): string
     try {
         $zip = new ZipArchive;
         $zip->open($temporary, ZipArchive::OVERWRITE);
-        $zip->addFromString('db-dumps/hrs.sql', 'synthetic archive bytes');
+        $zip->addFromString('db-dumps/sqlite-sqlite.sql', 'synthetic archive bytes');
         $zip->close();
 
         return file_get_contents($temporary);
