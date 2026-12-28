@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [fresh, valid, duplicate, null, empty]
+        fixture: ['fresh', 'valid', 'duplicate', 'null', 'empty']
     services:
       postgres:
         image: postgres:16.16
