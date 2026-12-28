@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateHotelSettingsRequest;
+use App\Models\Hotel;
 use App\Models\HotelSetting;
 use App\Services\AuditLogger;
 use App\Support\Media;
@@ -23,7 +24,7 @@ class SettingsController extends Controller
         // get the user and hotel id from the authenticated user
         $user = auth()->user();
         $hotelId = $user->hotel_id;
-        $hotel = \App\Models\Hotel::findOrFail($hotelId);
+        $hotel = Hotel::findOrFail($hotelId);
 
         if (! $hotelId) {
             return response()->json([

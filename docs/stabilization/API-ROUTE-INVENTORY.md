@@ -42,7 +42,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | POST | `/api/admin/rooms` | Feature/Admin/RoomManagementTest.php |
 | GET | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial only) |
 | PUT | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (foreign denial); Feature/Receptionist/CP04CrossWriterOccupancyTest.php (occupancy denial and price-only control) |
-| DELETE | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial and confirmed protection only); Regression/RoomHistoryDefectsTest.php (pending CI retention invariant); Feature/SuperAdmin/RoomHistoryDefectsTest.php; Feature/SuperAdmin/CP05RetentionTest.php |
+| DELETE | `/api/admin/rooms/{id}` | Feature/Admin/RoomManagementTest.php (HTTP foreign denial and confirmed protection only); Feature/SuperAdmin/RoomHistoryDefectsTest.php (pending CI retention invariant); Feature/SuperAdmin/RoomHistoryDefectsTest.php; Feature/SuperAdmin/CP05RetentionTest.php |
 | GET | `/api/admin/payments` | Feature/Admin/PaymentIsolationTest.php |
 | GET | `/api/admin/payments/{id}` | Feature/Admin/PaymentIsolationTest.php |
 | GET | `/api/admin/logs` | Feature/Admin/AuditLogIsolationTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
@@ -59,7 +59,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | PUT | `/api/admin/room-images/{id}` | Feature/Admin/MediaManagementTest.php |
 | DELETE | `/api/admin/room-images/{id}` | Feature/Admin/MediaManagementTest.php |
 | GET | `/api/admin/settings` | Feature/Admin/HotelSettingsTest.php |
-| PUT | `/api/admin/settings` | Feature/Admin/HotelSettingsTest.php; Regression/ManagerAndSettingsDefectsTest.php |
+| PUT | `/api/admin/settings` | Feature/Admin/HotelSettingsTest.php; Feature/Admin/ManagerAndSettingsDefectsTest.php; Feature/Admin/CP05SettingsTest.php; Feature/Admin/ManagerAndSettingsDefectsTest.php |
 | GET | `/api/admin/hotel-logo` | Feature/Admin/MediaManagementTest.php |
 | POST | `/api/admin/hotel-logo` | Feature/Admin/MediaManagementTest.php |
 | GET | `/api/admin/notifications` | Feature/Admin/NotificationIsolationTest.php; Feature/Admin/CP02IR04TenantBoundaryTest.php |
@@ -100,10 +100,10 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | POST | `/api/super_admin/users/{id}/reset-password` | Feature/SuperAdmin/UserControllerTest.php; Feature/SuperAdmin/PasswordResetSecurityTest.php; Feature/SuperAdmin/RecoveryDeliveryTest.php; Concurrency/CredentialRaceTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php |
 | DELETE | `/api/super_admin/users/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Auth/CredentialLifecycleTest.php; Feature/Admin/CP02IR03WriteAuthorizationTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php; Feature/Payments/CP03IR01AccountOwnershipTest.php |
 | GET | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php |
-| POST | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
+| POST | `/api/super_admin/hotels` | Feature/SuperAdmin/HotelControllerTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php; Feature/SuperAdmin/CP05RelationshipTest.php |
 | GET | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php |
-| PUT | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php |
-| DELETE | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Regression/KnownDataIntegrityDefectsTest.php (delete); Feature/Admin/CP02IR03WriteBoundaryTest.php; Feature/SuperAdmin/KnownDataIntegrityDefectsTest.php; Feature/SuperAdmin/CP05RetentionTest.php |
+| PUT | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Feature/Admin/CP02IR03WriteBoundaryTest.php; Feature/SuperAdmin/CP05RelationshipTest.php |
+| DELETE | `/api/super_admin/hotels/{id}` | Feature/SuperAdmin/HotelControllerTest.php; Feature/SuperAdmin/KnownDataIntegrityDefectsTest.php (delete); Feature/Admin/CP02IR03WriteBoundaryTest.php; Feature/SuperAdmin/KnownDataIntegrityDefectsTest.php; Feature/SuperAdmin/CP05RetentionTest.php; Feature/SuperAdmin/CP05RelationshipTest.php |
 | GET | `/api/super_admin/logs` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
 | GET | `/api/super_admin/logs/{id}` | Feature/SuperAdmin/AdministrativeOperationsTest.php; Feature/Admin/CP02IR03AuditAuthorizationTest.php |
 | POST | `/api/super_admin/backups/full` | Feature/SuperAdmin/BackupAuthorizationTest.php (HTTP denial only); Support/create-application-archive.php (service-level positive, not HTTP) |
