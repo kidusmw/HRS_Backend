@@ -40,14 +40,18 @@ it('F05 preserves each sparse upload key and its associated metadata and bytes',
     if ($kind === 'room') {
         $payload['room_id'] = $this->room->id;
     }
-    $this->post('/api/admin/'.$kind.'-images', $payload, ['Accept' => 'application/json'])->assertCreated();
+    $response = $this->post('/api/admin/'.$kind.'-images', $payload, ['Accept' => 'application/json'])->assertCreated();
     $model = $kind === 'hotel' ? HotelImage::class : RoomImage::class;
     expect($model::count())->toBe(count($indices));
     foreach ($indices as $index) {
         $image = $model::where('alt_text', 'Photograph '.$index)->sole();
         expect($image->display_order)->toBe($index + 5)
-            ->and($image->is_active)->toBe($index !== 2)
+            ->and($image->is_active)->toBe((int) ($index !== 2))
             ->and(Storage::disk('public')->get($image->image_url))->toBe(cp05Ir01ImageBytes('image-'.$index));
+        $responseImage = collect($response->json('data'))->firstWhere('id', $image->id);
+        expect($responseImage['isActive'])->toBe($index !== 2)
+            ->and($responseImage['altText'])->toBe('Photograph '.$index)
+            ->and($responseImage['displayOrder'])->toBe($index + 5);
     }
     expect(count(Storage::disk('public')->allFiles()))->toBe(count($indices));
 })->with([
