@@ -29,7 +29,7 @@ class SettingsController extends Controller
 
         if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -71,7 +71,7 @@ class SettingsController extends Controller
 
         if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
