@@ -96,3 +96,28 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  parity:
+    name: PostgreSQL fresh versus seeded schema parity
+    needs: migration
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: db02-migration-fresh
+          path: fresh
+      - uses: actions/download-artifact@v4
+        with:
+          name: db02-migration-valid
+          path: valid
+      - name: Verify equivalent catalog inventories
+        run: |
+          set -euo pipefail
+          for file in catalog-columns.jsonl catalog-indexes.jsonl catalog-constraints.jsonl; do
+            test -s "fresh/$file"
+            test -s "valid/$file"
+            diff -u "fresh/$file" "valid/$file"
+            echo "PASS parity $file rows=$(wc -l < "fresh/$file")"
+            sha256sum "fresh/$file" "valid/$file"
+          done
+          echo "PASS: fresh and seeded upgrade catalog equivalence for inspected columns, indexes and constraints"
