@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-use App\Models\User;
 use App\Enums\UserRole;
+use App\Models\User;
+use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
 class SuperAdminSeeder extends Seeder
@@ -14,6 +14,8 @@ class SuperAdminSeeder extends Seeder
      */
     public function run(): void
     {
+        DemoSeederGuard::ensureAllowed();
+
         // Create super admin if it doesn't exist
         User::firstOrCreate(
             ['email' => 'superadmin@example.com'],
@@ -28,6 +30,6 @@ class SuperAdminSeeder extends Seeder
             ]
         );
 
-        $this->command->info('Super Admin created: superadmin@example.com / password');
+        $this->command?->info('Local demo super administrator seed completed.');
     }
 }

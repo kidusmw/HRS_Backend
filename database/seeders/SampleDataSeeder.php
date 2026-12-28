@@ -2,13 +2,13 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use App\Enums\RoomStatus;
-use App\Models\Hotel;
-use App\Models\Room;
-use App\Models\Reservation;
-use App\Models\User;
 use App\Enums\UserRole;
+use App\Models\Hotel;
+use App\Models\Reservation;
+use App\Models\Room;
+use App\Models\User;
+use Illuminate\Database\Seeder;
 
 class SampleDataSeeder extends Seeder
 {
@@ -17,6 +17,8 @@ class SampleDataSeeder extends Seeder
      */
     public function run(): void
     {
+        DemoSeederGuard::ensureAllowed();
+
         // Create sample hotels
         $hotel1 = Hotel::create([
             'name' => 'Grand Hotel',
