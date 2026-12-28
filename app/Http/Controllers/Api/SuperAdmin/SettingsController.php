@@ -76,6 +76,7 @@ class SettingsController extends Controller
                 if (is_string($value) && ($value === 'true' || $value === 'false')) {
                     return $value === 'true';
                 }
+
                 return $value;
             }, $validated);
 

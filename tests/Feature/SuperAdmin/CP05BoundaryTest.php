@@ -35,9 +35,10 @@ it('T16 rejects an unsuccessful storage write before persistence and compensates
     $second->shouldReceive('storeAs')->once()->andReturn(false);
     $persisted = false;
 
-    expect(fn () => Media::persistUploads([$first, $second], 'synthetic', function () use (&$persisted) {
+    $persist = function () use (&$persisted) {
         $persisted = true;
-    }))->toThrow(RuntimeException::class, 'Media upload could not be stored');
+    };
+    expect(fn () => Media::persistUploads([$first, $second], 'synthetic', $persist))->toThrow(RuntimeException::class, 'Media upload could not be stored');
 
     expect($persisted)->toBeFalse()
         ->and(Storage::disk('public')->allFiles())->toBe(['synthetic/previous.png'])
