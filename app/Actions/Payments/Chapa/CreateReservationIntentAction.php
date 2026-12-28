@@ -51,13 +51,13 @@ class CreateReservationIntentAction
                 $q->where(function ($sub) use ($checkIn, $checkOut) {
                     $sub->whereBetween('check_in', [$checkIn->toDateString(), $checkOut->toDateString()]);
                 })
-                ->orWhere(function ($sub) use ($checkIn, $checkOut) {
-                    $sub->whereBetween('check_out', [$checkIn->toDateString(), $checkOut->toDateString()]);
-                })
-                ->orWhere(function ($sub) use ($checkIn, $checkOut) {
-                    $sub->where('check_in', '<=', $checkIn->toDateString())
-                        ->where('check_out', '>=', $checkOut->toDateString());
-                });
+                    ->orWhere(function ($sub) use ($checkIn, $checkOut) {
+                        $sub->whereBetween('check_out', [$checkIn->toDateString(), $checkOut->toDateString()]);
+                    })
+                    ->orWhere(function ($sub) use ($checkIn, $checkOut) {
+                        $sub->where('check_in', '<=', $checkIn->toDateString())
+                            ->where('check_out', '>=', $checkOut->toDateString());
+                    });
             })
             ->pluck('room_id')
             ->unique();
