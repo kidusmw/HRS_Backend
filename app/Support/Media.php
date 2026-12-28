@@ -42,14 +42,14 @@ class Media
     {
         $paths = [];
         try {
-            foreach ($files as $file) {
+            foreach ($files as $index => $file) {
                 $name = Str::uuid().'.'.($file->extension() ?: 'bin');
                 $path = $directory.'/'.$name;
                 if (self::disk()->exists($path)) {
                     throw new RuntimeException('Media object key already exists');
                 }
                 // Track the key before writing, including ambiguous write failures.
-                $paths[] = $path;
+                $paths[$index] = $path;
                 if ($file->storeAs($directory, $name, self::diskName()) !== $path) {
                     throw new RuntimeException('Media upload could not be stored');
                 }
