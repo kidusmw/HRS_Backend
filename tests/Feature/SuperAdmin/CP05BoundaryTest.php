@@ -16,7 +16,13 @@ function cp05BoundaryArchive(): string
     try {
         $zip = new ZipArchive;
         $zip->open($temporary, ZipArchive::OVERWRITE);
-        $zip->addFromString('db-dumps/sqlite-sqlite.sql', 'synthetic archive bytes');
+        $entry = match (config('database.default')) {
+            'sqlite' => 'db-dumps/sqlite-sqlite.sql',
+            'pgsql' => 'db-dumps/postgresql-pgsql.sql',
+            'mysql' => 'db-dumps/mysql-mysql.sql',
+            default => throw new RuntimeException('Unsupported test database connection'),
+        };
+        $zip->addFromString($entry, 'synthetic archive bytes');
         $zip->close();
 
         return file_get_contents($temporary);

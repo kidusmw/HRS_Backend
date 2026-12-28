@@ -46,7 +46,10 @@ it('F05 preserves each sparse upload key and its associated metadata and bytes',
     foreach ($indices as $index) {
         $image = $model::where('alt_text', 'Photograph '.$index)->sole();
         expect($image->display_order)->toBe($index + 5)
-            ->and($image->is_active)->toBe((int) ($index !== 2))
+            ->and($image->is_active)->toBe(match ($image->getConnection()->getDriverName()) {
+                'pgsql' => $index !== 2,
+                default => (int) ($index !== 2),
+            })
             ->and(Storage::disk('public')->get($image->image_url))->toBe(cp05Ir01ImageBytes('image-'.$index));
         $responseImage = collect($response->json('data'))->firstWhere('id', $image->id);
         expect($responseImage['isActive'])->toBe($index !== 2)

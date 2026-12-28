@@ -40,7 +40,12 @@ it('T13 correlates full backup success with the exact new archive, not an older 
             $bytes = match ($mode) {
                 'corrupt' => 'not a zip',
                 'traversal' => cp05ZipBytes('../outside.sql'),
-                default => cp05ZipBytes('db-dumps/sqlite-sqlite.sql'),
+                default => cp05ZipBytes(match (config('database.default')) {
+                    'sqlite' => 'db-dumps/sqlite-sqlite.sql',
+                    'pgsql' => 'db-dumps/postgresql-pgsql.sql',
+                    'mysql' => 'db-dumps/mysql-mysql.sql',
+                    default => throw new RuntimeException('Unsupported test database connection'),
+                }),
             };
             Storage::disk('local')->put('Laravel/'.$requested, $bytes);
         }
