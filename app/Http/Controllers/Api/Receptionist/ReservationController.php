@@ -81,7 +81,16 @@ class ReservationController extends Controller
         }
 
         if ($search) {
-            $query->where(function ($q) use ($search) {
+            // Text search must never be bound to a bigint comparison.
+            $reservationId = null;
+            if (is_scalar($search) && ctype_digit((string) $search)) {
+                $digits = ltrim((string) $search, '0');
+                if ($digits !== '' && (strlen($digits) < 19 || (strlen($digits) === 19 && strcmp($digits, '9223372036854775807') <= 0))) {
+                    $reservationId = $digits;
+                }
+            }
+
+            $query->where(function ($q) use ($search, $reservationId) {
                 $q->whereHas('user', function ($sub) use ($search) {
                     $sub->where('name', 'like', "%{$search}%")
                         ->orWhere('email', 'like', "%{$search}%");
@@ -89,7 +98,11 @@ class ReservationController extends Controller
                     ->orWhere('guest_email', 'like', "%{$search}%")
                     ->orWhereHas('room', function ($sub) use ($search) {
                         $sub->where('type', 'like', "%{$search}%");
-                    })->orWhere('id', $search);
+                    });
+
+                if ($reservationId !== null) {
+                    $q->orWhere('id', $reservationId);
+                }
             });
         }
 
