@@ -93,6 +93,7 @@ SQL
     sql -Atqc "SELECT jsonb_build_array(tablename,indexname,indexdef)::text FROM pg_indexes WHERE schemaname='public' ORDER BY tablename,indexname" > build/db02/catalog-indexes.jsonl
     sql -Atqc "SELECT jsonb_build_array(conrelid::regclass::text,conname,contype,condeferrable,condeferred,convalidated,pg_get_constraintdef(oid))::text FROM pg_constraint WHERE connamespace='public'::regnamespace ORDER BY conrelid::regclass::text,conname" > build/db02/catalog-constraints.jsonl
     sql < tests/Support/db02-physical.sql
+    sql < tests/Support/db02-query-types.sql
     echo "PASS: all $expected migrations and physical phone checks"
     ;;
 esac
