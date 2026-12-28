@@ -24,7 +24,7 @@ class SettingsController extends Controller
         if ($logoPath) {
             // Validate that it's a file path, not a data URL or external URL
             // If it's a data URL or external URL, ignore it (old invalid data)
-            if (! str_starts_with($logoPath, 'data:image/') && ! str_starts_with($logoPath, 'http://') && ! str_starts_with($logoPath, 'https://')) {
+            if (str_starts_with($logoPath, 'data:image/') === false && str_starts_with($logoPath, 'http://') === false && str_starts_with($logoPath, 'https://') === false) {
                 // Always treat as storage path and generate URL
                 $resolvedLogoUrl = Media::url($logoPath);
             }
@@ -54,7 +54,7 @@ class SettingsController extends Controller
             $oldLogoPath = SystemSetting::getValue('system_logo_path');
             // Only generate URL if it's a valid file path (not a data URL or external URL)
             $oldLogoUrl = null;
-            if ($oldLogoPath && ! str_starts_with($oldLogoPath, 'data:image/') && ! str_starts_with($oldLogoPath, 'http://') && ! str_starts_with($oldLogoPath, 'https://')) {
+            if ($oldLogoPath && str_starts_with($oldLogoPath, 'data:image/') === false && str_starts_with($oldLogoPath, 'http://') === false && str_starts_with($oldLogoPath, 'https://') === false) {
                 $oldLogoUrl = Media::url($oldLogoPath);
             }
 
@@ -125,7 +125,7 @@ class SettingsController extends Controller
             }
 
             // Log the settings update if there were any changes
-            if (! empty($changes)) {
+            if ($changes !== []) {
                 AuditLogger::log('System Settings Updated', auth()->user(), null, [
                     'changes' => $changes,
                 ]);
