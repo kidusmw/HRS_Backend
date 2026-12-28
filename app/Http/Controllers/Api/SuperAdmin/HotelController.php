@@ -8,6 +8,7 @@ use App\Http\Requests\SuperAdmin\StoreHotelRequest;
 use App\Http\Requests\SuperAdmin\UpdateHotelRequest;
 use App\Http\Resources\HotelResource;
 use App\Models\Hotel;
+use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -19,6 +20,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class HotelController extends Controller
 {
@@ -80,6 +83,7 @@ class HotelController extends Controller
             if ($hotel->primary_admin_id) {
                 $admin = User::query()->where('role', UserRole::ADMIN->value)->lockForUpdate()->find($hotel->primary_admin_id);
                 abort_unless($admin, 422, 'Primary administrator is no longer eligible');
+                $this->assertPrimaryAdminAssignment($admin, $hotel->id);
                 if ($admin) {
                     $admin->hotel_id = $hotel->id;
                     $admin->save();
@@ -107,11 +111,10 @@ class HotelController extends Controller
         return DB::transaction(function () use ($request, $id) {
             CurrentWriteAuthority::requireCurrent(request(), lock: true);
             try {
-                $hotel = Hotel::findOrFail($id);
+                $hotel = Hotel::query()->lockForUpdate()->findOrFail($id);
             } catch (ModelNotFoundException $e) {
                 \Log::error('Hotel not found for update', [
                     'hotel_id' => $id,
-                    'request_data' => $request->all(),
                 ]);
 
                 return response()->json([
@@ -133,6 +136,7 @@ class HotelController extends Controller
                     // Validate that the user exists and is an admin
                     $user = User::query()->lockForUpdate()->find($primaryAdminId);
                     abort_unless($user && $user->role === UserRole::ADMIN, 422, 'Primary administrator is no longer eligible');
+                    $this->assertPrimaryAdminAssignment($user, $hotel->id);
                     if ($user && $user->role === UserRole::ADMIN) {
                         $validated['primary_admin_id'] = (int) $primaryAdminId;
                     }
@@ -187,6 +191,15 @@ class HotelController extends Controller
                 }
             }
 
+            if ($request->has('primary_admin_id') && $newPrimaryAdminId && $oldPrimaryAdminId === $newPrimaryAdminId) {
+                $admin = User::query()->lockForUpdate()->findOrFail($newPrimaryAdminId);
+                $this->assertPrimaryAdminAssignment($admin, $hotel->id);
+                if ($admin->hotel_id === null) {
+                    $admin->hotel_id = $hotel->id;
+                    $admin->save();
+                }
+            }
+
             // Refresh the hotel from database and reload primaryAdmin relationship
             $hotel->refresh();
             $hotel->load('primaryAdmin');
@@ -204,59 +217,59 @@ class HotelController extends Controller
         });
     }
 
+    private function assertPrimaryAdminAssignment(User $admin, int $hotelId): void
+    {
+        abort_unless(($admin->hotel_id === null || $admin->hotel_id === $hotelId)
+            && ! Hotel::query()->where('primary_admin_id', $admin->id)->where('id', '!=', $hotelId)->exists(),
+            422, 'Reassign the administrator explicitly before assigning another hotel');
+    }
+
     public function destroy(int $id)
     {
-        CurrentWriteAuthority::requireCurrent(request());
-
         try {
-            $hotel = Hotel::with(['rooms', 'settings', 'users'])->findOrFail($id);
+            return DB::transaction(function () use ($id) {
+                CurrentWriteAuthority::requireCurrent(request(), lock: true);
+                $hotel = Hotel::query()->lockForUpdate()->findOrFail($id);
 
-            // Authorize deletion
-            $this->authorize('delete', $hotel);
+                // Authorize deletion
+                $this->authorize('delete', $hotel);
 
-            // Store hotel info before deletion for logging
-            $hotelId = $hotel->id;
-            $hotelName = $hotel->name;
+                $hasFinancialHistory = Payment::query()
+                    ->where(function ($query) use ($hotel) {
+                        $query->whereHas('reservation.room', fn ($room) => $room->where('hotel_id', $hotel->id))
+                            ->orWhereHas('reservationIntent', fn ($intent) => $intent->where('hotel_id', $hotel->id));
+                    })->exists();
+                $hasActiveStay = Reservation::query()->whereHas('room', fn ($room) => $room->where('hotel_id', $hotel->id))
+                    ->where(function ($query) {
+                        $query->where('status', 'checked_in')
+                            ->orWhere(fn ($stay) => $stay->whereIn('status', ['pending', 'confirmed'])->whereDate('check_out', '>=', today()));
+                    })->exists();
 
-            // Manually handle deletion of related records to ensure proper cleanup
-            // This is more reliable than relying solely on database cascades
-
-            // 1. Delete all reservations through rooms (cascade through rooms)
-            $roomIds = $hotel->rooms()->pluck('id');
-            if ($roomIds->isNotEmpty()) {
-                Reservation::whereIn('room_id', $roomIds)->delete();
-            }
-
-            // 2. Delete all rooms (cascade should handle this, but doing it explicitly)
-            $hotel->rooms()->delete();
-
-            // 3. Delete hotel settings (cascade should handle this)
-            $hotel->settings()->delete();
-
-            // 4. Unassign all users from this hotel (nullOnDelete should handle this)
-            // But we'll do it explicitly to be safe
-            $hotel->users()->update(['hotel_id' => null]);
-
-            // 5. Unassign primary admin's hotel_id before deletion
-            if ($hotel->primary_admin_id) {
-                $primaryAdmin = User::find($hotel->primary_admin_id);
-                if ($primaryAdmin && $primaryAdmin->hotel_id === $hotelId) {
-                    $primaryAdmin->hotel_id = null;
-                    $primaryAdmin->save();
+                if ($hasFinancialHistory || $hasActiveStay) {
+                    return response()->json(['message' => 'Cannot delete hotel with financial history or active reservations'], 422);
                 }
-            }
 
-            // 6. Log the deletion BEFORE deleting the hotel (so foreign key constraint is satisfied)
-            // We store hotel_id and hotel_name in meta for reference
-            AuditLogger::log('hotel.deleted', auth()->user(), $hotelId, [
-                'hotel_id' => $hotelId,
-                'hotel_name' => $hotelName,
-            ]);
+                // Store hotel info before deletion for logging
+                $hotelId = $hotel->id;
+                $hotelName = $hotel->name;
 
-            // Now delete the hotel
-            $hotel->delete();
+                // Clear tenant and supervisor assignments together. The protected
+                // room/reservation/settings relationships are removed by existing foreign keys.
+                $hotel->users()->update(['hotel_id' => null, 'supervisor_id' => null]);
 
-            return response()->json(['message' => 'Hotel deleted successfully']);
+                // Preserve the deletion audit independently of the removed hotel FK.
+                AuditLogger::log('hotel.deleted', auth()->user(), null, [
+                    'hotel_id' => $hotelId,
+                    'hotel_name' => $hotelName,
+                ]);
+
+                // Now delete the hotel
+                if (! $hotel->delete()) {
+                    throw new RuntimeException('Inventory deletion was cancelled');
+                }
+
+                return response()->json(['message' => 'Hotel deleted successfully']);
+            });
         } catch (QueryException $e) {
             // Handle database constraint violations
             \Log::error('Hotel deletion failed', [
@@ -273,6 +286,10 @@ class HotelController extends Controller
             return response()->json([
                 'message' => 'Unauthorized to delete this hotel',
             ], 403);
+        } catch (HttpExceptionInterface $e) {
+            throw $e;
+        } catch (ModelNotFoundException $e) {
+            throw $e;
         } catch (\Exception $e) {
             \Log::error('Hotel deletion error', [
                 'hotel_id' => $id,

@@ -3,19 +3,41 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Http\Requests\Admin\UpdateHotelSettingsRequest;
+use App\Models\Hotel;
 use App\Models\HotelSetting;
 use App\Services\AuditLogger;
-use App\Http\Requests\Admin\UpdateHotelSettingsRequest;
+use App\Support\CurrentWriteAuthority;
 use App\Support\Media;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\JsonResponse;
+use RuntimeException;
 
 class SettingsController extends Controller
 {
+    private const DEFAULTS = [
+        'check_in_time' => '15:00',
+        'check_out_time' => '11:00',
+        'cancellation_hours' => 24,
+        'allow_online_booking' => true,
+        'email_notifications' => true,
+    ];
+
+    private function effectiveSetting(int $hotelId, string $key): mixed
+    {
+        $value = HotelSetting::getValue($hotelId, $key, self::DEFAULTS[$key]);
+
+        return match ($key) {
+            'cancellation_hours' => (int) $value,
+            'allow_online_booking', 'email_notifications' => (bool) $value,
+            default => $value,
+        };
+    }
+
     /**
      * Get hotel settings for the admin's hotel
-     * @return \Illuminate\Http\JsonResponse
-     * 
+     *
+     * @return JsonResponse
+     *
      * Returns all hotel-specific settings.
      * Returns default values if settings are not configured.
      */
@@ -24,11 +46,11 @@ class SettingsController extends Controller
         // get the user and hotel id from the authenticated user
         $user = auth()->user();
         $hotelId = $user->hotel_id;
-        $hotel = \App\Models\Hotel::findOrFail($hotelId);
+        $hotel = Hotel::findOrFail($hotelId);
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
@@ -44,11 +66,11 @@ class SettingsController extends Controller
         // Get all settings with defaults
         $settings = [
             'logoUrl' => $resolvedLogoUrl,
-            'checkInTime' => HotelSetting::getValue($hotelId, 'check_in_time', '15:00'),
-            'checkOutTime' => HotelSetting::getValue($hotelId, 'check_out_time', '11:00'),
-            'cancellationHours' => (int) HotelSetting::getValue($hotelId, 'cancellation_hours', 24),
-            'allowOnlineBooking' => (bool) HotelSetting::getValue($hotelId, 'allow_online_booking', true),
-            'emailNotifications' => (bool) HotelSetting::getValue($hotelId, 'email_notifications', true),
+            'checkInTime' => $this->effectiveSetting($hotelId, 'check_in_time'),
+            'checkOutTime' => $this->effectiveSetting($hotelId, 'check_out_time'),
+            'cancellationHours' => $this->effectiveSetting($hotelId, 'cancellation_hours'),
+            'allowOnlineBooking' => $this->effectiveSetting($hotelId, 'allow_online_booking'),
+            'emailNotifications' => $this->effectiveSetting($hotelId, 'email_notifications'),
         ];
 
         return response()->json(['data' => $settings]);
@@ -56,9 +78,9 @@ class SettingsController extends Controller
 
     /**
      * Update hotel settings for the admin's hotel
-     * @param UpdateHotelSettingsRequest $request
-     * @return \Illuminate\Http\JsonResponse
-     * 
+     *
+     * @return JsonResponse
+     *
      * Updates hotel-specific settings.
      * Logs changes via AuditLogger.
      */
@@ -66,75 +88,77 @@ class SettingsController extends Controller
     {
         $user = auth()->user();
         $hotelId = $user->hotel_id;
-        $hotel = $user->hotel;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
-                'message' => 'User is not associated with a hotel'
+                'message' => 'User is not associated with a hotel',
             ], 400);
         }
 
-        $changes = [];
+        $files = $request->hasFile('logo') ? [$request->file('logo')] : [];
+        $oldPath = Media::persistUploads($files, "hotel-logos/{$hotelId}", function (array $paths) use ($request, $hotelId) {
+            $user = CurrentWriteAuthority::requireCurrent($request, lock: true);
+            $hotel = Hotel::query()->lockForUpdate()->findOrFail($hotelId);
+            $changes = [];
 
-        // Helper to parse booleans from form data ("1"/"0"/"true"/"false" strings)
-        $parseBool = fn($key) => filter_var($request->input($key), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            $validated = $request->validated();
 
-        // Settings to save (key => value)
-        $settingsToSave = [
-            'check_in_time' => $request->input('checkInTime'),
-            'check_out_time' => $request->input('checkOutTime'),
-            'cancellation_hours' => $request->filled('cancellationHours') ? (int) $request->input('cancellationHours') : null,
-            'allow_online_booking' => $parseBool('allowOnlineBooking'),
-            'email_notifications' => $parseBool('emailNotifications'),
-        ];
-
-        // Save each setting (direct upsert to ensure persistence)
-        foreach ($settingsToSave as $settingKey => $value) {
-            if ($value === null) {
-                continue;
-            }
-
-            $oldValue = HotelSetting::getValue($hotelId, $settingKey);
-
-            // Use the model helper to ensure JSON columns receive valid JSON text
-            // (MySQL JSON rejects raw strings like 15:00 unless encoded as "15:00")
-            HotelSetting::setValue($hotelId, $settingKey, $value);
-
-            // Track changes for audit log (loose comparison for type differences)
-            if ($oldValue != $value) {
-                $camelKey = lcfirst(str_replace('_', '', ucwords($settingKey, '_')));
-                $changes[$camelKey] = [
-                    'old' => $oldValue,
-                    'new' => $value,
-                ];
-            }
-        }
-
-        // Handle logo file upload or external URL
-        if ($request->hasFile('logo')) {
-            $file = $request->file('logo');
-            $extension = $file->getClientOriginalExtension() ?: 'png';
-            $filename = 'logo_' . $hotelId . '.' . $extension;
-            $path = $file->storeAs("hotel-logos/{$hotelId}", $filename, Media::diskName());
-
-            $oldValue = $hotel?->logo_path;
-            $changes['logoUrl'] = [
-                'old' => $oldValue ? (str_starts_with($oldValue, 'http') ? $oldValue : Media::url($oldValue)) : null,
-                'new' => Media::url($path),
+            // Omitted settings are not writes. Explicit false and zero are valid.
+            $settingsToSave = [
+                'check_in_time' => $validated['checkInTime'] ?? null,
+                'check_out_time' => $validated['checkOutTime'] ?? null,
+                'cancellation_hours' => array_key_exists('cancellationHours', $validated) ? (int) $validated['cancellationHours'] : null,
+                'allow_online_booking' => array_key_exists('allowOnlineBooking', $validated) ? $request->boolean('allowOnlineBooking') : null,
+                'email_notifications' => array_key_exists('emailNotifications', $validated) ? $request->boolean('emailNotifications') : null,
             ];
-            $hotel->logo_path = $path;
-            $hotel->save();
-        }
 
-        // Log the settings update if there were any changes
-        if (!empty($changes)) {
-            AuditLogger::log('Hotel Settings Updated', $user, $hotelId, [
-                'changes' => $changes,
-            ]);
-        }
+            // Save each setting (direct upsert to ensure persistence)
+            foreach ($settingsToSave as $settingKey => $value) {
+                if ($value === null) {
+                    continue;
+                }
+
+                $oldValue = $this->effectiveSetting($hotelId, $settingKey);
+
+                // Use the model helper to ensure JSON columns receive valid JSON text
+                // (MySQL JSON rejects raw strings like 15:00 unless encoded as "15:00")
+                HotelSetting::setValue($hotelId, $settingKey, $value);
+
+                // Audit changes in effective values, including first writes from defaults.
+                if ($oldValue !== $value) {
+                    $camelKey = lcfirst(str_replace('_', '', ucwords($settingKey, '_')));
+                    $changes[$camelKey] = [
+                        'old' => $oldValue,
+                        'new' => $value,
+                    ];
+                }
+            }
+
+            $oldPath = null;
+            if ($paths !== []) {
+                $path = $paths[0];
+                $oldPath = $hotel->logo_path;
+                $changes['logoUrl'] = [
+                    'old' => Media::url($oldPath),
+                    'new' => Media::url($path),
+                ];
+                $hotel->logo_path = $path;
+                if (! $hotel->save()) {
+                    throw new RuntimeException('Hotel logo was not persisted');
+                }
+            }
+
+            // Log the settings update if there were any changes
+            if (! empty($changes)) {
+                AuditLogger::log('Hotel Settings Updated', $user, $hotelId, [
+                    'changes' => $changes,
+                ]);
+            }
+
+            return $oldPath;
+        });
+        Media::deleteIfUnreferenced($oldPath);
 
         return $this->get();
     }
 }
-
-

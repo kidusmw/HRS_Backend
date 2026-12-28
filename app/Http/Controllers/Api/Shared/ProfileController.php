@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use RuntimeException;
 
 class ProfileController extends Controller
 {
@@ -33,7 +34,8 @@ class ProfileController extends Controller
      */
     public function update(UpdateProfileRequest $request): UserResource
     {
-        $response = DB::transaction(function () use ($request) {
+        $files = $request->hasFile('avatar') ? [$request->file('avatar')] : [];
+        [$response, $oldAvatar] = Media::persistUploads($files, 'avatars', function (array $paths) use ($request) {
             $user = $this->lockedCurrentAccount($request);
             $validated = $request->validated();
 
@@ -49,38 +51,26 @@ class ProfileController extends Controller
                 $user->phone_number = $validated['phoneNumber'] ?: null;
             }
 
-            // Remove existing avatar if requested
-            if (! empty($validated['removeAvatar']) && $user->avatar_path) {
-                Media::deleteIfPresent($user->avatar_path);
+            $oldAvatar = $user->avatar_path;
+            if (! empty($validated['removeAvatar'])) {
                 $user->avatar_path = null;
             }
 
-            // Replace avatar if a new file is provided
-            if ($request->hasFile('avatar')) {
-                logger()->info('ProfileController: avatar upload detected', [
-                    'user_id' => $user->id,
-                    'original_name' => $request->file('avatar')->getClientOriginalName(),
-                    'mime' => $request->file('avatar')->getMimeType(),
-                    'size' => $request->file('avatar')->getSize(),
-                ]);
-                if ($user->avatar_path) {
-                    Media::deleteIfPresent($user->avatar_path);
-                }
-                $path = $request->file('avatar')->store('avatars', Media::diskName());
-                $user->avatar_path = $path;
-            } else {
-                logger()->info('ProfileController: no avatar file present', [
-                    'user_id' => $user->id,
-                    'hasFile_avatar' => $request->hasFile('avatar'),
-                    'input_keys' => array_keys($request->all()),
-                ]);
+            if ($paths !== []) {
+                $user->avatar_path = $paths[0];
             }
 
-            $user->save();
+            if (! $user->save()) {
+                throw new RuntimeException('Profile was not persisted');
+            }
             $user->load('hotel');
 
-            return new UserResource($user);
+            return [new UserResource($user), $user->avatar_path !== $oldAvatar ? $oldAvatar : null];
         });
+
+        // Cleanup only after account persistence; notification failure does not
+        // undo a committed profile or delete its newly referenced avatar.
+        Media::deleteIfUnreferenced($oldAvatar);
 
         if ($response->resource->wasChanged('email')) {
             VerificationDelivery::requireSent($response->resource);

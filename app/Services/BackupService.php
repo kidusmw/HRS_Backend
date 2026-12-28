@@ -4,93 +4,111 @@ namespace App\Services;
 
 use App\Models\Backup;
 use App\Models\Hotel;
-use App\Models\User;
-use App\Models\Room;
 use App\Models\Reservation;
-use Illuminate\Support\Facades\Storage;
+use App\Models\User;
+use Illuminate\Database\ConfigurationUrlParser;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use RuntimeException;
+use Spatie\DbDumper\Compressors\GzipCompressor;
+use Throwable;
+use ZipArchive;
 
 class BackupService
 {
+    private const ROOM_EXPORT_FIELDS = [
+        'id', 'hotel_id', 'type', 'price', 'status', 'capacity', 'description', 'created_at', 'updated_at',
+    ];
+
+    public static function fullDiskName(): string
+    {
+        return (string) config('backup.backup.destination.disks.0', 'local');
+    }
+
     /**
-     * Run a full system backup using Spatie Backup
+     * Correlate the command to one new archive, never a "latest" file.
      */
     public function runFullBackup(User $user): Backup
     {
         $backup = Backup::create([
             'type' => 'full',
-            'status' => 'queued',
+            'status' => 'running',
             'created_by' => $user->id,
         ]);
+        $disk = null;
+        $ownedPath = null;
 
         try {
-            $backup->status = 'running';
-            $backup->save();
-
-            // Run Spatie backup command
-            Artisan::call('backup:run');
-
-            // Get the latest backup file from Spatie
-            $backupPath = $this->getLatestBackupPath();
-            
-            if (!$backupPath) {
-                throw new \Exception('Backup file not found after running backup command');
+            $expectedDumps = $this->expectedDumpMembers();
+            $this->prepareLocalMediaSources();
+            $diskName = self::fullDiskName();
+            $disk = Storage::disk($diskName);
+            $filename = 'hrs-'.Str::uuid().'.zip';
+            $path = config('backup.backup.name').'/'.config('backup.backup.destination.filename_prefix', '').$filename;
+            if ($disk->exists($path)) {
+                throw new RuntimeException('Backup object key already exists');
             }
-            
-            // Use the configured backup disk (usually 'local' which points to storage/app/private)
-            $disk = env('BACKUP_DISK', 'local');
-            
-            $backup->status = 'success';
-            $backup->path = $backupPath;
-            
-            // Only get size if file exists
-            if (Storage::disk($disk)->exists($backupPath)) {
-                $backup->size_bytes = Storage::disk($disk)->size($backupPath);
-            } else {
-                $backup->size_bytes = null;
-            }
-            
-            $backup->save();
+            $ownedPath = $path;
 
-            AuditLogger::logBackupCompleted('full', $backupPath, null, $user);
-        } catch (\Exception $e) {
-            $backup->status = 'failed';
-            $backup->save();
-            
+            $exit = Artisan::call('backup:run', [
+                '--filename' => $filename,
+                '--only-to-disk' => $diskName,
+            ]);
+            if ($exit !== 0 || ! $disk->exists($path)) {
+                throw new RuntimeException('Backup command failed or its new archive is missing');
+            }
+
+            $size = $disk->size($path);
+            $this->validateArchive($disk, $path, $size, $expectedDumps);
+
+            return $this->complete($backup, $path, $size, $user);
+        } catch (Throwable $e) {
+            $this->fail($backup, $disk, $ownedPath);
             throw $e;
         }
-
-        return $backup;
     }
 
     /**
-     * Generate a hotel-specific JSON export
+     * Generate a hotel-scoped JSON export on the private local disk.
      */
     public function runHotelBackup(int $hotelId, User $user): Backup
     {
         $hotel = Hotel::findOrFail($hotelId);
-        
         $backup = Backup::create([
             'type' => 'hotel',
             'hotel_id' => $hotelId,
-            'status' => 'queued',
+            'status' => 'running',
             'created_by' => $user->id,
         ]);
+        $disk = null;
+        $ownedPath = null;
 
         try {
-            $backup->status = 'running';
-            $backup->save();
-
-            // Collect hotel-specific data
             $data = [
-                'hotel' => $hotel->toArray(),
-                'rooms' => $hotel->rooms()->get()->map(fn($room) => $room->toArray()),
-                'reservations' => Reservation::whereHas('room', fn($q) => $q->where('hotel_id', $hotelId))
-                    ->with(['room', 'user'])
+                'hotel' => $hotel->only([
+                    'id', 'name', 'city', 'country', 'phone', 'email', 'description',
+                    'timezone', 'logo_path', 'primary_admin_id', 'created_at', 'updated_at',
+                ]),
+                'rooms' => $hotel->rooms()->get()->map(fn ($room) => $room->only(self::ROOM_EXPORT_FIELDS)),
+                'reservations' => Reservation::whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
+                    ->with(['room', 'user:id'])
                     ->get()
-                    ->map(fn($res) => $res->toArray()),
-                'users' => $hotel->users()->get()->map(fn($user) => [
+                    ->map(fn ($res) => $res->only([
+                        'id', 'room_id', 'user_id', 'guest_name', 'guest_email', 'guest_phone',
+                        'check_in', 'check_out', 'status', 'is_walk_in', 'total_amount',
+                        'payment_status', 'guests', 'special_requests', 'created_at', 'updated_at',
+                    ]) + [
+                        'room' => $res->room?->only(self::ROOM_EXPORT_FIELDS),
+                        'user' => $res->user?->only(['id']),
+                    ]),
+                'users' => $hotel->users()->get()->map(fn ($user) => [
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
@@ -101,73 +119,231 @@ class BackupService
                 'exported_at' => now()->toIso8601String(),
             ];
 
-            // Save JSON to storage
-            $filename = "hotel-{$hotelId}-" . now()->format('Y-m-d-His') . '.json';
-            $path = "hotel-exports/{$filename}";
-            
-            Storage::disk('local')->put($path, json_encode($data, JSON_PRETTY_PRINT));
-            
-            $backup->status = 'success';
-            $backup->path = $path;
-            $backup->size_bytes = Storage::disk('local')->size($path);
-            $backup->save();
+            $disk = Storage::disk('local');
+            $path = "hotel-exports/hotel-{$hotelId}-".Str::uuid().'.json';
+            if ($disk->exists($path)) {
+                throw new RuntimeException('Export object key already exists');
+            }
+            $ownedPath = $path;
+            $bytes = json_encode($data, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+            if (! $disk->put($path, $bytes) || ! $disk->exists($path) || $disk->size($path) !== strlen($bytes)) {
+                throw new RuntimeException('Hotel export was not stored completely');
+            }
 
-            AuditLogger::logBackupCompleted('hotel', $path, $hotelId, $user);
-        } catch (\Exception $e) {
-            $backup->status = 'failed';
-            $backup->save();
-            
+            return $this->complete($backup, $path, strlen($bytes), $user);
+        } catch (Throwable $e) {
+            $this->fail($backup, $disk, $ownedPath);
             throw $e;
         }
+    }
 
-        return $backup;
+    private function complete(Backup $backup, string $path, int $size, User $user): Backup
+    {
+        return DB::transaction(function () use ($backup, $path, $size, $user) {
+            $backup->status = 'success';
+            $backup->path = $path;
+            $backup->size_bytes = $size;
+            if (! $backup->save()) {
+                throw new RuntimeException('Backup record was not persisted');
+            }
+
+            AuditLogger::logBackupCompleted($backup->type, $path, $backup->hotel_id, $user);
+
+            return $backup;
+        });
+    }
+
+    private function fail(Backup $backup, ?FilesystemAdapter $disk, ?string $ownedPath): void
+    {
+        // Refresh after a possible rollback of success metadata and audit.
+        try {
+            $backup->refresh();
+            $backup->status = 'failed';
+            $backup->path = null;
+            $backup->size_bytes = null;
+            if (! $backup->save()) {
+                throw new RuntimeException('Failed backup state was not persisted');
+            }
+        } catch (Throwable $e) {
+            // Preserve the original operation failure and still compensate its owned artifact.
+            Log::warning('Backup failure state persistence deferred', ['backup_id' => $backup->id, 'exception_type' => $e::class]);
+        }
+
+        if ($disk && $ownedPath) {
+            try {
+                if (! $disk->delete($ownedPath)) {
+                    Log::warning('Backup cleanup deferred', ['backup_id' => $backup->id]);
+                }
+            } catch (Throwable $e) {
+                Log::warning('Backup cleanup deferred', ['backup_id' => $backup->id, 'exception_type' => $e::class]);
+            }
+        }
     }
 
     /**
-     * Get the latest backup file path from Spatie
-     * Spatie stores backups based on the configured disk
+     * V1 uses the locked Spatie naming scheme with connection names, no timestamp,
+     * and SQL dumps (optionally gzip). Resolve configuration only, never connect.
      */
-    private function getLatestBackupPath(): ?string
+    private function expectedDumpMembers(): array
     {
-        $disk = env('BACKUP_DISK', 'local');
-        
-        // Check multiple possible locations where Spatie might store backups
-        $possiblePaths = [
-            // Default Spatie location for 'private' disk
-            ['path' => storage_path('app/private/Laravel'), 'prefix' => 'private/Laravel/'],
-            // Default Spatie location for 'local' disk
-            ['path' => storage_path("app/{$disk}/Laravel"), 'prefix' => "{$disk}/Laravel/"],
-            // Alternative location
-            ['path' => storage_path("app/{$disk}/laravel-backup"), 'prefix' => "{$disk}/laravel-backup/"],
-            // Fallback to old location
-            ['path' => storage_path('app/backups'), 'prefix' => 'backups/'],
-        ];
+        $base = config('backup.backup.database_dump_filename_base');
+        $extension = config('backup.backup.database_dump_file_extension');
+        $compressor = config('backup.backup.database_dump_compressor');
+        if ($base !== 'connection' || config('backup.backup.database_dump_file_timestamp_format') !== null
+            || ! in_array($extension, ['', 'sql'], true)
+            || ! in_array($compressor, [null, GzipCompressor::class], true)) {
+            throw new RuntimeException('Unsupported full backup dump naming configuration');
+        }
 
-        foreach ($possiblePaths as $pathConfig) {
-            $backupPath = $pathConfig['path'];
-            if (is_dir($backupPath)) {
-                $files = glob($backupPath . '/*.zip');
-                if (!empty($files)) {
-                    // Sort by modification time, newest first
-                    usort($files, function ($a, $b) {
-                        return filemtime($b) - filemtime($a);
-                    });
-                    
-                    $filename = basename($files[0]);
-                    $prefix = $pathConfig['prefix'];
-                    
-                    // If using 'local' disk and path is in private/Laravel, 
-                    // the path should be relative to the disk root (Laravel/filename)
-                    if ($prefix === 'private/Laravel/' && $disk === 'local') {
-                        return 'Laravel/' . $filename;
-                    }
-                    
-                    return $prefix . $filename;
+        $connections = config('backup.backup.source.databases', []);
+        if (! is_array($connections) || $connections === []) {
+            throw new RuntimeException('Full backup requires configured database sources');
+        }
+
+        $expected = [];
+        foreach ($connections as $connection) {
+            if (! is_string($connection) || ! preg_match('/\A[A-Za-z0-9_-]+\z/', $connection)) {
+                throw new RuntimeException('Invalid backup database connection identity');
+            }
+            $configuration = config('database.connections.'.$connection);
+            if (! is_array($configuration)) {
+                throw new RuntimeException('Unknown backup database connection');
+            }
+            $configuration = (new ConfigurationUrlParser)->parseConfiguration($configuration);
+            $driver = match ($configuration['driver'] ?? null) {
+                'sqlite' => 'sqlite',
+                'mysql' => 'mysql',
+                'mariadb' => 'mariadb',
+                'pgsql' => 'postgresql',
+                default => throw new RuntimeException('Unsupported full backup database driver'),
+            };
+            $name = 'db-dumps/'.$driver.'-'.$connection.'.sql'.($compressor === GzipCompressor::class ? '.gz' : '');
+            if (isset($expected[$name])) {
+                throw new RuntimeException('Duplicate backup database source');
+            }
+            $expected[$name] = true;
+        }
+
+        return $expected;
+    }
+
+    /**
+     * The default roots contain uploaded images, not the application tree.
+     * Initialize missing roots and fail closed on unexpected entries/symlinks.
+     * Explicitly configured recovery fixtures (e.g. isolated CI) are separate.
+     */
+    private function prepareLocalMediaSources(): void
+    {
+        $root = config('filesystems.disks.public.root');
+        foreach (config('backup.backup.source.files.include', []) as $directory) {
+            if (dirname($directory) !== $root || ! in_array(basename($directory), [
+                'avatars', 'hotel-images', 'room-images', 'hotel-logos', 'system-logos',
+            ], true)) {
+                continue;
+            }
+            if (is_link($directory)) {
+                throw new RuntimeException('Unsafe local media backup source');
+            }
+            File::ensureDirectoryExists($directory);
+            $realRoot = realpath($directory);
+            if ($realRoot === false || ! str_starts_with($realRoot, realpath($root).DIRECTORY_SEPARATOR)) {
+                throw new RuntimeException('Unsafe local media backup source');
+            }
+            $iterator = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($directory, RecursiveDirectoryIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::SELF_FIRST
+            );
+            foreach ($iterator as $entry) {
+                if ($entry->isLink() || str_starts_with($entry->getFilename(), '.')
+                    || (! $entry->isDir() && (! $entry->isFile() || ! in_array(strtolower($entry->getExtension()), [
+                        'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif',
+                    ], true)))) {
+                    throw new RuntimeException('Unexpected entry in local media backup source');
                 }
             }
         }
+    }
 
-        return null;
+    /**
+     * Inspect ZIP structure and safe member names without extracting anything.
+     * A successful structural check is not a database restore rehearsal.
+     */
+    private function validateArchive(FilesystemAdapter $disk, string $path, int $size, array $expectedDumps): void
+    {
+        if ($size <= 0) {
+            throw new RuntimeException('Backup archive is empty');
+        }
+        $temporary = tmpfile();
+        if (! is_resource($temporary)) {
+            throw new RuntimeException('Cannot stage backup validation');
+        }
+
+        try {
+            $source = $disk->readStream($path);
+            if (! is_resource($source)) {
+                throw new RuntimeException('Cannot read backup archive');
+            }
+            try {
+                $copied = stream_copy_to_stream($source, $temporary);
+            } finally {
+                fclose($source);
+            }
+            if ($copied !== $size || ! fflush($temporary)) {
+                throw new RuntimeException('Backup archive size changed or could not be read');
+            }
+
+            $zip = new ZipArchive;
+            if ($zip->open(stream_get_meta_data($temporary)['uri'], ZipArchive::CHECKCONS | ZipArchive::RDONLY) !== true) {
+                throw new RuntimeException('Backup archive is invalid');
+            }
+            try {
+                $seen = [];
+                $foundDumps = [];
+                for ($index = 0; $index < $zip->numFiles; $index++) {
+                    $name = $zip->getNameIndex($index);
+                    if (! is_string($name) || $name === '' || str_starts_with($name, '/')
+                        || str_contains($name, '\\') || preg_match('/[\x00-\x1f\x7f:]/', $name)) {
+                        throw new RuntimeException('Unsafe backup archive entry');
+                    }
+                    $key = rtrim($name, '/');
+                    $segments = explode('/', $key);
+                    if ($key === '' || array_intersect($segments, ['', '.', '..']) || isset($seen[$key])) {
+                        throw new RuntimeException('Unsafe or duplicate backup archive entry');
+                    }
+                    $directory = str_ends_with($name, '/');
+                    $seen[$key] = $directory;
+                    $opsys = 0;
+                    $attributes = 0;
+                    if ($zip->getExternalAttributesIndex($index, $opsys, $attributes)
+                        && $opsys === ZipArchive::OPSYS_UNIX
+                        && (($attributes >> 16) & 0170000) === 0120000) {
+                        throw new RuntimeException('Backup archive contains a symbolic link');
+                    }
+                    if (! $directory && str_starts_with($key, 'db-dumps/')) {
+                        $member = $zip->statIndex($index);
+                        if (! isset($expectedDumps[$key]) || $member === false || $member['size'] <= 0) {
+                            throw new RuntimeException('Unexpected or empty database dump member');
+                        }
+                        $foundDumps[$key] = true;
+                    }
+                }
+                foreach ($seen as $key => $directory) {
+                    $parent = dirname($key);
+                    while ($parent !== '.') {
+                        if (isset($seen[$parent]) && ! $seen[$parent]) {
+                            throw new RuntimeException('Conflicting backup archive file and directory');
+                        }
+                        $parent = dirname($parent);
+                    }
+                }
+                if (array_diff_key($expectedDumps, $foundDumps) !== []) {
+                    throw new RuntimeException('Required database dump member missing');
+                }
+            } finally {
+                $zip->close();
+            }
+        } finally {
+            fclose($temporary);
+        }
     }
 }
-
