@@ -62,7 +62,8 @@ def main():
             result={}
             try:
                 a,b,m=connect(),connect(),connect(True)
-                pa,pb,pm=[c.info.backend_pid for c in (a,b,m)]
+                rec["proxy_backend_ids"]=[c.info.backend_pid for c in (a,b,m)]
+                pa,pb,pm=[val(c,"SELECT pg_backend_pid()") for c in (a,b,m)]
                 rec["backend_pids"]=[pa,pb,pm]
                 assert len({pa,pb,pm})==3
                 first(a)
