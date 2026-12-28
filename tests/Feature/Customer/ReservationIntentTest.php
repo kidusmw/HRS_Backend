@@ -42,3 +42,13 @@ it('requires a phone number before creating a reservation intent', function () {
         ->assertUnprocessable()->assertJsonValidationErrors(['phoneNumber']);
     expect(ReservationIntent::count())->toBe(0);
 });
+
+it('CP07 S09 preserves hotel existence validation without creating intent or payment', function () {
+    $missingHotel = Hotel::max('id') + 1;
+    expect(fn () => app(CreateReservationIntentAction::class)->execute(
+        new CreateReservationIntentDto($missingHotel, 'Standard', '2026-01-10', '2026-01-13', 1),
+        $this->user->id,
+    ))->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    expect(ReservationIntent::count())->toBe(0)
+        ->and(Payment::count())->toBe(0);
+});

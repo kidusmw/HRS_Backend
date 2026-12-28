@@ -171,3 +171,21 @@ it('IR01 F05 consumes state in the same browser session with provider responses 
         ->and(User::count())->toBe(1)
         ->and($user->tokens()->get()->map->getRawOriginal()->all())->toBe($before);
 });
+
+it('CP07 S01 preserves client-only Google abilities rotation and audit method', function () {
+    $user = User::factory()->create(['email' => 'google@example.test', 'role' => UserRole::CLIENT]);
+    $user->forceFill(['google_subject' => '123456789012345678901'])->save();
+    $old = $user->createToken('old')->plainTextToken;
+    oauthProvider();
+    $response = oauthCallback()->assertOk()->assertJsonPath('user.id', $user->id);
+    $token = PersonalAccessToken::findToken($response->json('access_token'));
+    expect($token->tokenable_id)->toBe($user->id)
+        ->and($token->abilities)->toBe(['reservation.create', 'reservation.read', 'profile.update'])
+        ->and(PersonalAccessToken::findToken($old))->toBeNull()
+        ->and($user->tokens()->count())->toBe(1);
+    $event = $user->auditLogs()->where('action', 'user.login')->sole();
+    expect($event->meta['method'])->toBe('google')
+        ->and($event->meta['user_id'])->toBe($user->id)
+        ->and($event->meta['user_name'])->toBe($user->name)
+        ->and($event->meta)->toHaveKey('login_time');
+});
