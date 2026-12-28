@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Support\BookedRevenue;
+use App\Support\ReportingReservations;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
@@ -35,48 +36,16 @@ class DashboardController extends Controller
         // Calculate KPIs
         $totalRooms = Room::where('hotel_id', $hotelId)->count();
 
-        // Occupied rooms: rooms with checked_in status OR confirmed reservations that are currently active
-        // This matches the receptionist dashboard logic
-        $occupiedRooms = Reservation::whereHas('room', function ($query) use ($hotelId) {
-            $query->where('hotel_id', $hotelId);
-        })
-            ->where(function ($query) {
-                // Currently checked-in guests
-                $query->where('status', 'checked_in')
-                    // OR confirmed reservations that are currently active (check-in <= today <= check-out)
-                    ->orWhere(function ($q) {
-                        $q->where('status', 'confirmed')
-                            ->where('check_in', '<=', now())
-                            ->where('check_out', '>=', now());
-                    });
-            })
-            ->distinct('room_id')
-            ->count('room_id');
-
-        // Available rooms: rooms with status = 'available' that are NOT reserved/occupied
-        // A room is available for booking only if:
-        // 1. Room status is 'available' (not maintenance/unavailable)
-        // 2. AND the room doesn't have an active reservation (checked_in OR confirmed with today in date range)
-        $roomsWithActiveReservations = Reservation::whereHas('room', function ($query) use ($hotelId) {
-            $query->where('hotel_id', $hotelId);
-        })
-            ->where(function ($query) {
-                // Currently checked-in guests
-                $query->where('status', 'checked_in')
-                    // OR confirmed reservations that are currently active (check-in <= today <= check-out)
-                    ->orWhere(function ($q) {
-                        $q->where('status', 'confirmed')
-                            ->where('check_in', '<=', now())
-                            ->where('check_out', '>=', now());
-                    });
-            })
-            ->pluck('room_id')
-            ->unique()
-            ->toArray();
-
+        // Scheduled-or-in-house reporting is distinct from physical room occupancy.
+        $today = now()->toDateString();
+        $activeReservations = ReportingReservations::scheduledOrInHouse(
+            Reservation::whereHas('room', fn ($query) => $query->where('hotel_id', $hotelId)),
+            $today,
+        );
+        $occupiedRooms = (clone $activeReservations)->distinct('room_id')->count('room_id');
         $availableRooms = Room::where('hotel_id', $hotelId)
             ->where('status', RoomStatus::AVAILABLE)
-            ->whereNotIn('id', $roomsWithActiveReservations)
+            ->whereNotIn('id', (clone $activeReservations)->select('room_id'))
             ->count();
 
         $occupancyPct = $totalRooms > 0 ? round(($occupiedRooms / $totalRooms) * 100, 1) : 0;
@@ -112,19 +81,7 @@ class DashboardController extends Controller
             ? '+'.number_format($occupancyChange, 1)
             : number_format($occupancyChange, 1);
 
-        // Active reservations today (checked_in OR confirmed reservations that include today)
-        $activeReservationsToday = Reservation::whereHas('room', function ($query) use ($hotelId) {
-            $query->where('hotel_id', $hotelId);
-        })
-            ->where(function ($query) {
-                $query->where('status', 'checked_in')
-                    ->orWhere(function ($q) {
-                        $q->where('status', 'confirmed')
-                            ->where('check_in', '<=', now())
-                            ->where('check_out', '>=', now());
-                    });
-            })
-            ->count();
+        $activeReservationsToday = (clone $activeReservations)->count();
 
         // Upcoming check-ins (reservations with check_in date today or in the next 7 days)
         $upcomingCheckins = Reservation::whereHas('room', function ($query) use ($hotelId) {
@@ -166,10 +123,10 @@ class DashboardController extends Controller
     private function getBookingTrends(int $hotelId): array
     {
         $months = [];
-        $now = now();
+        $now = now()->startOfMonth();
 
         for ($i = 5; $i >= 0; $i--) {
-            $monthStart = $now->copy()->subMonths($i)->startOfMonth();
+            $monthStart = $now->copy()->subMonths($i);
             $monthEnd = $monthStart->copy()->endOfMonth();
 
             $bookings = Reservation::whereHas('room', function ($query) use ($hotelId) {

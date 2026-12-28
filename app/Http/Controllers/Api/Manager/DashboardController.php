@@ -50,12 +50,12 @@ class DashboardController extends Controller
 
         // Get active reservations for today (for activeReservationsToday metric)
         $activeStatuses = ['confirmed', 'checked_in', 'checked_out'];
-        $todayReservations = Reservation::with('room')
+        $todayReservations = Reservation::query()
             ->whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
             ->whereDate('check_in', '<=', $today)
             ->whereDate('check_out', '>=', $today)
             ->whereIn('status', $activeStatuses)
-            ->get();
+            ->count();
 
         $bookingsTrend = $this->buildBookingsTrend($hotelId, 6);
         $revenueTrend = $this->buildRevenueTrend($hotelId, 6);
@@ -68,7 +68,7 @@ class DashboardController extends Controller
                 'roomsAvailable' => Room::where('hotel_id', $hotelId)
                     ->where('status', RoomStatus::AVAILABLE)
                     ->count(),
-                'activeReservationsToday' => $todayReservations->count(),
+                'activeReservationsToday' => $todayReservations,
                 'upcomingCheckins' => Reservation::whereHas('room', fn ($q) => $q->where('hotel_id', $hotelId))
                     ->whereDate('check_in', $today)
                     ->count(),

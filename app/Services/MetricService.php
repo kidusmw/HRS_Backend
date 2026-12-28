@@ -9,7 +9,7 @@ use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\User;
 use App\Support\BookedRevenue;
-use Carbon\Carbon;
+use App\Support\ReportingReservations;
 
 class MetricService
 {
@@ -25,58 +25,23 @@ class MetricService
      */
     public function getDashboardMetrics(): array
     {
-        // Get counts per role enum value
-        $usersByRole = [];
-        foreach (UserRole::cases() as $role) {
-            $usersByRole[$role->value] = User::where('role', $role)->count();
-        }
+        $usersByRole = User::query()
+            ->selectRaw('role, COUNT(*) as aggregate')
+            ->groupBy('role')
+            ->toBase()
+            ->pluck('aggregate', 'role');
 
-        // Normalize role keys to match frontend expectations
-        // Frontend expects 'super_admin' but enum uses 'superadmin'
+        // Preserve the existing frontend role keys, including roles with zero users.
         $normalized = [];
         foreach (UserRole::cases() as $role) {
             $key = $role->value;
-            $normalized[$key === 'superadmin' ? 'super_admin' : $key] = $usersByRole[$key] ?? 0;
+            $normalized[$key === 'superadmin' ? 'super_admin' : $key] = (int) ($usersByRole[$key] ?? 0);
         }
 
-        // Calculate current room occupancy
-        // A room is occupied if it has:
-        // 1. A checked_in reservation (guest is currently in the room), OR
-        // 2. A confirmed reservation that is currently active (check_in <= today <= check_out)
-        $today = Carbon::today();
-        $occupiedRooms = Reservation::where(function ($query) use ($today) {
-            // Currently checked-in guests (always count as occupied)
-            $query->where('status', 'checked_in')
-                // OR confirmed reservations that are currently active
-                ->orWhere(function ($q) use ($today) {
-                    $q->where('status', 'confirmed')
-                        ->whereDate('check_in', '<=', $today)
-                        ->whereDate('check_out', '>=', $today);
-                });
-        })
-            ->distinct('room_id')
-            ->count('room_id');
-
-        // Calculate available rooms
-        // A room is available only if:
-        // 1. Room status is 'available' (not maintenance/unavailable/occupied), AND
-        // 2. The room doesn't have an active reservation (checked_in OR confirmed with today in date range)
-        $roomsWithActiveReservations = Reservation::where(function ($query) use ($today) {
-            // Currently checked-in guests
-            $query->where('status', 'checked_in')
-                // OR confirmed reservations that are currently active
-                ->orWhere(function ($q) use ($today) {
-                    $q->where('status', 'confirmed')
-                        ->whereDate('check_in', '<=', $today)
-                        ->whereDate('check_out', '>=', $today);
-                });
-        })
-            ->pluck('room_id')
-            ->unique()
-            ->toArray();
-
+        $activeReservations = ReportingReservations::scheduledOrInHouse(Reservation::query(), now()->toDateString());
+        $occupiedRooms = (clone $activeReservations)->distinct('room_id')->count('room_id');
         $availableRooms = Room::where('status', RoomStatus::AVAILABLE)
-            ->whereNotIn('id', $roomsWithActiveReservations)
+            ->whereNotIn('id', (clone $activeReservations)->select('room_id'))
             ->count();
 
         // Total bookings: count all reservations except cancelled ones
@@ -151,12 +116,12 @@ class MetricService
     private function getOccupancyTrends(): array
     {
         $months = [];
-        $now = now();
+        $now = now()->startOfMonth();
         $totalRooms = Room::count();
 
         // Iterate through last 6 months (from 5 months ago to current month)
         for ($i = 5; $i >= 0; $i--) {
-            $monthStart = $now->copy()->subMonths($i)->startOfMonth();
+            $monthStart = $now->copy()->subMonths($i);
             $monthEnd = $monthStart->copy()->endOfMonth();
 
             // Count rooms that had active reservations during this month
