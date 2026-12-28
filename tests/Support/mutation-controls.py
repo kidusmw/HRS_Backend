@@ -1,5 +1,7 @@
 """Small, explicit security/business mutation controls; not a full mutation score."""
 import os
+import json
+import time
 import re
 import subprocess
 from pathlib import Path
@@ -45,29 +47,47 @@ def run(test, filter_text):
     print(result.stdout, flush=True)
     return result
 
+# Preserve the fail-fast behavior and all existing sensitivity oracles.
+results = [{"control": case[0], "status": "not_executed"} for case in CASES]
 killed = 0
-for name, filename, old, count, new, test, filter_text, expected in CASES:
-    print(f"CONTROL: {name}", flush=True)
-    path = Path(filename)
-    original = path.read_bytes()
-    source = original.decode()
-    assert source.count(old) == count, f"Unexpected source shape: {name}"
-    baseline = run(test, filter_text)
-    assert baseline.returncode == 0 and re.search(r"Tests:\s+\d+ passed", baseline.stdout), f"Invalid baseline: {name}"
-    try:
-        path.write_text(source.replace(old, new, 1))
-        subprocess.run(["php", "-l", filename], check=True)
-        mutant = run(test, filter_text)
-        assert mutant.returncode == 1, f"Survived or errored: {name}"
-        assert re.search(r"Tests:\s+\d+ failed", mutant.stdout), f"No test failure: {name}"
-        if name.startswith("M04"):
-            assert re.search(r"at tests/Feature/Auth/AccountRecoveryTest\.php:\d+", mutant.stdout)
-            assert "PersonalAccessToken::findToken($oldToken)" in mutant.stdout
-        assert re.search(expected, mutant.stdout, re.I), f"Unexpected failure oracle: {name}"
-        killed += 1
-        print(f"KILLED: {name}", flush=True)
-    finally:
-        path.write_bytes(original)
-    assert path.read_bytes() == original
+try:
+    for record, (name, filename, old, count, new, test, filter_text, expected) in zip(results, CASES):
+        print(f"CONTROL: {name}", flush=True)
+        started = time.monotonic()
+        record["status"] = "error"
+        try:
+            path = Path(filename)
+            original = path.read_bytes()
+            source = original.decode()
+            if source.count(old) != count:
+                record["status"] = "invalid"
+            assert source.count(old) == count, f"Unexpected source shape: {name}"
+            baseline = run(test, filter_text)
+            assert baseline.returncode == 0 and re.search(r"Tests:\s+\d+ passed", baseline.stdout), f"Invalid baseline: {name}"
+            try:
+                path.write_text(source.replace(old, new, 1))
+                subprocess.run(["php", "-l", filename], check=True)
+                mutant = run(test, filter_text)
+                if mutant.returncode == 0:
+                    record["status"] = "survived"
+                assert mutant.returncode == 1, f"Survived or errored: {name}"
+                assert re.search(r"Tests:\s+\d+ failed", mutant.stdout), f"No test failure: {name}"
+                if name.startswith("M04"):
+                    assert re.search(r"at tests/Feature/Auth/AccountRecoveryTest\.php:\d+", mutant.stdout)
+                    assert "PersonalAccessToken::findToken($oldToken)" in mutant.stdout
+                assert re.search(expected, mutant.stdout, re.I), f"Unexpected failure oracle: {name}"
+            finally:
+                path.write_bytes(original)
+            assert path.read_bytes() == original
+            record["status"] = "killed"
+            killed += 1
+            print(f"KILLED: {name}", flush=True)
+        finally:
+            record["seconds"] = round(time.monotonic() - started, 3)
+finally:
+    if report := os.environ.get("HRS_MUTATION_REPORT"):
+        output = Path(report)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps({"controls": results}, indent=2) + "\n")
 
 print(f"PASS: {killed}/{len(CASES)} selected mutants killed. Not a repository-wide mutation score.")

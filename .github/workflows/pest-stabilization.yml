@@ -3,11 +3,28 @@ name: Laravel Pest stabilization
 on:
   push:
     branches:
-      - stabilization/cp01-test-and-audit
-      - stabilization/cp02-security
-      - 'fix/cp02-*'
+      - main
+      - develop
+      - 'feat/**'
+      - 'fix/**'
+      - 'refactor/**'
+      - 'ci/**'
+      - 'docs/**'
+      - 'tooling/**'
+      - 'stabilization/**'
+      - 'modernization/**'
+  pull_request:
+    branches: [develop, main]
   workflow_dispatch:
     inputs:
+      coverage_mode:
+        description: 'Optional structural diagnostic; use Xdebug for checkpoint freeze'
+        type: choice
+        options:
+          - none
+          - pcov
+          - xdebug
+        default: none
       include_mysql:
         description: 'Opt in to preserved MySQL qualification (not required for SQLite stabilization)'
         type: boolean
@@ -17,7 +34,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pest-stabilization-${{ github.ref }}
+  group: pest-stabilization-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'push' }}
   cancel-in-progress: true
 
 jobs:
@@ -29,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       # Keep engine-specific evidence available by explicit opt-in; push runs use SQLite only.
-      matrix: ${{ fromJSON(inputs.include_mysql && '{"include":[{"database":"sqlite","suite":"baseline"},{"database":"sqlite","suite":"regression"},{"database":"sqlite","suite":"mutation"},{"database":"sqlite","suite":"coverage"},{"database":"sqlite","suite":"style"},{"database":"mysql","suite":"baseline"},{"database":"mysql","suite":"regression"},{"database":"mysql","suite":"concurrency"},{"database":"mysql","suite":"security-concurrency"},{"database":"mysql","suite":"restore"},{"database":"mysql","suite":"archive"}]}' || '{"include":[{"database":"sqlite","suite":"baseline"},{"database":"sqlite","suite":"regression"},{"database":"sqlite","suite":"mutation"},{"database":"sqlite","suite":"coverage"},{"database":"sqlite","suite":"style"}]}') }}
+      matrix: ${{ fromJSON(format('{{"include":[{0}{1}{2}]}}', '{"database":"sqlite","suite":"baseline"},{"database":"sqlite","suite":"regression"},{"database":"sqlite","suite":"mutation"},{"database":"sqlite","suite":"style"},{"database":"sqlite","suite":"routes"}', inputs.include_mysql && ',{"database":"mysql","suite":"baseline"},{"database":"mysql","suite":"regression"},{"database":"mysql","suite":"concurrency"},{"database":"mysql","suite":"security-concurrency"},{"database":"mysql","suite":"restore"},{"database":"mysql","suite":"archive"}' || '', (inputs.coverage_mode == 'pcov' || inputs.coverage_mode == 'xdebug') && ',{"database":"sqlite","suite":"coverage"}' || '')) }}
     services:
       mysql:
         image: ${{ matrix.database == 'mysql' && 'mysql:8.0' || '' }}
@@ -80,12 +97,12 @@ jobs:
         with:
           php-version: "8.3"
           extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
-          coverage: ${{ matrix.suite == 'coverage' && 'xdebug' || 'none' }}
+          coverage: ${{ matrix.suite == 'coverage' && inputs.coverage_mode || 'none' }}
           tools: composer:v2
       - name: Prepare isolated application
         run: |
           echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
-          mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache
+          mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache "$RUNNER_TEMP/hrs-junit" build/evidence
           # Laravel and Pest may read these files even when all settings are process env.
           printf "APP_ENV=testing\n" > .env
           printf "APP_ENV=testing\n" > .env.testing
@@ -99,19 +116,22 @@ jobs:
           php artisan config:clear
           php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); $connection = config("database.default"); $db = config("database.connections.".$connection.".database"); if (config("database.connections.".$connection.".url") || ($connection === "mysql" && ((string) config("database.connections.mysql.port") !== "3306" || config("database.connections.mysql.unix_socket")))) { exit(1); } if (($connection === "sqlite" && $db === ":memory:") || ($connection === "mysql" && $db === "hrs_ci" && config("database.connections.mysql.host") === "127.0.0.1")) { echo "Isolated database verified: $connection / $db\n"; } else { exit(1); }'
       - name: Run normal Pest suite
+        id: baseline
         if: matrix.suite == 'baseline'
-        run: vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+        run: vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations --log-junit="$RUNNER_TEMP/hrs-junit/baseline.xml"
       - name: Rehearse verification redirects with actual cached configuration
+        id: cached_config
         if: matrix.database == 'sqlite' && matrix.suite == 'baseline'
         run: |
           export APP_CONFIG_CACHE="$RUNNER_TEMP/hrs-cp02-config.php"
           trap 'rm -f "$APP_CONFIG_CACHE"' EXIT
           FRONTEND_BASE_URL=https://cached-frontend.example.test/ BCRYPT_ROUNDS=4 php artisan config:cache
           test -s "$APP_CONFIG_CACHE"
-          FRONTEND_BASE_URL=https://runtime-ignored.example.test HRS_CACHED_CONFIG_TEST=1 vendor/bin/pest tests/Feature/Auth/CP02IR03RecoveryBoundaryTest.php --filter=S5 --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation
+          FRONTEND_BASE_URL=https://runtime-ignored.example.test HRS_CACHED_CONFIG_TEST=1 vendor/bin/pest tests/Feature/Auth/CP02IR03RecoveryBoundaryTest.php --filter=S5 --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --log-junit="$RUNNER_TEMP/hrs-junit/cached-config.xml"
       - name: Run known-defect regressions (failures are visible)
+        id: regression
         if: matrix.suite == 'regression'
-        run: vendor/bin/pest tests/Regression --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
+        run: vendor/bin/pest tests/Regression --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations --log-junit="$RUNNER_TEMP/hrs-junit/regression.xml"
       - name: Run independent-process MySQL concurrency regressions
         if: matrix.suite == 'concurrency'
         run: vendor/bin/pest tests/Concurrency/InventoryAndPaymentRaceTest.php --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --display-warnings --display-deprecations
@@ -134,10 +154,13 @@ jobs:
           APP_NAME: Laravel
         run: bash tests/Support/application-archive-rehearsal.sh
       - name: Check targeted mutation sensitivity
+        id: mutation
         if: matrix.suite == 'mutation'
+        env:
+          HRS_MUTATION_REPORT: build/evidence/mutations.json
         run: bash tests/Support/mutation-smoke.sh
       - name: Measure baseline line and path coverage
-        if: matrix.suite == 'coverage'
+        if: matrix.suite == 'coverage' && inputs.coverage_mode == 'xdebug'
         env:
           XDEBUG_MODE: coverage
         run: |
@@ -149,20 +172,56 @@ jobs:
           test -s build/cp01-coverage/summary.txt
           cat build/cp01-coverage/summary.txt
           python3 tests/Support/coverage-summary.py build/cp01-coverage
-          php artisan route:list --path=api --json > build/cp01-coverage/routes.json
-          python3 tests/Support/check-route-inventory.py build/cp01-coverage/routes.json
-      - name: Retain coverage and route evidence
+      - name: Measure baseline line coverage (PCOV)
+        if: matrix.suite == 'coverage' && inputs.coverage_mode == 'pcov'
+        run: |
+          mkdir -p build/cp01-coverage
+          php --ri pcov
+          vendor/bin/pest --colors=never --fail-on-warning --fail-on-risky --fail-on-deprecation --coverage-clover=build/cp01-coverage/clover.xml --coverage-text=build/cp01-coverage/summary.txt
+          test -s build/cp01-coverage/clover.xml
+          test -s build/cp01-coverage/summary.txt
+          cat build/cp01-coverage/summary.txt
+      - name: Retain optional coverage evidence
         if: matrix.suite == 'coverage' && always()
         uses: actions/upload-artifact@v4
         with:
-          name: cp01-baseline-coverage
+          name: baseline-coverage-${{ inputs.coverage_mode }}
           path: build/cp01-coverage
           if-no-files-found: error
           retention-days: 14
 
       - name: Check Pint on PHP files changed from original baseline
+        id: style
         if: matrix.suite == 'style'
         run: |
           mapfile -d '' -t files < <(git diff --name-only -z --diff-filter=ACM 956bef751c6c697a23d44701b0b6945da0299680 HEAD -- '*.php')
           test "${#files[@]}" -gt 0
           vendor/bin/pint --test "${files[@]}"
+
+      - name: Verify runtime API route inventory
+        id: routes
+        if: matrix.suite == 'routes'
+        run: |
+          php artisan route:list --path=api --json > build/evidence/routes.json
+          python3 tests/Support/check-route-inventory.py build/evidence/routes.json
+
+      - name: Build structured test evidence
+        if: always() && contains(fromJSON('["baseline","regression","mutation","routes","style"]'), matrix.suite)
+        env:
+          EVIDENCE_SUITE: ${{ matrix.suite }}
+          BASELINE_OUTCOME: ${{ steps.baseline.outcome }}
+          CACHED_CONFIG_OUTCOME: ${{ steps.cached_config.outcome }}
+          REGRESSION_OUTCOME: ${{ steps.regression.outcome }}
+          MUTATION_OUTCOME: ${{ steps.mutation.outcome }}
+          ROUTES_OUTCOME: ${{ steps.routes.outcome }}
+          STYLE_OUTCOME: ${{ steps.style.outcome }}
+        run: python3 tests/Support/verification-evidence.py collect "$RUNNER_TEMP/hrs-junit" build/evidence
+
+      - name: Retain structured test evidence
+        if: always() && contains(fromJSON('["baseline","regression","mutation","routes","style"]'), matrix.suite)
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-${{ matrix.database }}-${{ matrix.suite }}
+          path: build/evidence
+          if-no-files-found: error
+          retention-days: 14
