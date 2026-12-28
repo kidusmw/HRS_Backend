@@ -19,7 +19,9 @@ it('does not report a failed full backup command as a new successful archive', f
         app()->useStoragePath($root);
         config(['filesystems.disks.local.root' => $root.'/app/private']);
         Storage::forgetDisk('local');
-        Artisan::shouldReceive('call')->with('backup:run')->once()->andReturn(1);
+        Artisan::shouldReceive('call')->with('backup:run', Mockery::on(fn (array $options) => isset($options['--filename'])
+            && preg_match('/^hrs-[0-9a-f-]{36}\.zip$/', $options['--filename'])
+            && $options['--only-to-disk'] === 'local'))->once()->andReturn(1);
         $actor = User::factory()->create(['role' => UserRole::SUPERADMIN]);
         try {
             app(BackupService::class)->runFullBackup($actor);
