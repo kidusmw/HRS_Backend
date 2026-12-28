@@ -50,26 +50,15 @@ class DashboardController extends Controller
 
         $occupancyPct = $totalRooms > 0 ? round(($occupiedRooms / $totalRooms) * 100, 1) : 0;
 
-        // Calculate last month's occupancy for comparison (same day last month)
-        // This provides a fair comparison - what was occupancy on this exact day last month?
-        $sameDayLastMonth = now()->subMonth();
+        // Compare the previous calendar month, clamping short months to their last day.
+        // Preserve historical scheduled eligibility, not today's unconditional in-house rule.
+        $sameDayLastMonth = now()->subMonthNoOverflow()->toDateString();
         $lastMonthOccupiedRooms = Reservation::whereHas('room', function ($query) use ($hotelId) {
             $query->where('hotel_id', $hotelId);
         })
-            ->where(function ($query) use ($sameDayLastMonth) {
-                // Calculate occupancy for the same day last month using the same logic
-                $query->where(function ($q) use ($sameDayLastMonth) {
-                    // Checked-in guests on that day
-                    $q->where('status', 'checked_in')
-                        ->where('check_in', '<=', $sameDayLastMonth)
-                        ->where('check_out', '>=', $sameDayLastMonth);
-                })->orWhere(function ($q) use ($sameDayLastMonth) {
-                    // Confirmed reservations active on that day
-                    $q->where('status', 'confirmed')
-                        ->where('check_in', '<=', $sameDayLastMonth)
-                        ->where('check_out', '>=', $sameDayLastMonth);
-                });
-            })
+            ->whereIn('status', ['checked_in', 'confirmed'])
+            ->whereDate('check_in', '<=', $sameDayLastMonth)
+            ->whereDate('check_out', '>=', $sameDayLastMonth)
             ->distinct('room_id')
             ->count('room_id');
 

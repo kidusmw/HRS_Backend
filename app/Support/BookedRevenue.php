@@ -45,17 +45,18 @@ final class BookedRevenue
             return $empty;
         }
 
-        // Date-only UTC arithmetic keeps calendar-night counts independent of DST.
-        $checkIn = CarbonImmutable::parse($reservation->check_in->toDateString(), 'UTC');
-        $checkOut = CarbonImmutable::parse($reservation->check_out->toDateString(), 'UTC');
-        $first = CarbonImmutable::parse($start->toDateString(), 'UTC');
-        $last = CarbonImmutable::parse($endExclusive->toDateString(), 'UTC');
-        if ($checkOut->lte($checkIn)) {
+        // Validate the original calendar values before Eloquent/Carbon can normalize them.
+        $checkIn = self::storedCalendarDate($reservation->getRawOriginal('check_in'));
+        $checkOut = self::storedCalendarDate($reservation->getRawOriginal('check_out'));
+        if ($checkIn === null || $checkOut === null || $checkOut->lte($checkIn)) {
             Log::warning('Invalid billed date range in booked revenue', ['reservation_id' => $reservation->id]);
 
             return $empty;
         }
 
+        // Date-only UTC arithmetic keeps calendar-night counts independent of DST.
+        $first = CarbonImmutable::parse($start->toDateString(), 'UTC');
+        $last = CarbonImmutable::parse($endExclusive->toDateString(), 'UTC');
         $overlapStart = $checkIn->max($first);
         $overlapEnd = $checkOut->min($last);
         if ($overlapEnd->lte($overlapStart)) {
@@ -78,5 +79,26 @@ final class BookedRevenue
         $extra = max(0, min($included, $remainder - $offset));
 
         return ['nights' => $included, 'minor_units' => $base * $included + $extra];
+    }
+
+    /**
+     * DATE columns may be returned as YYYY-MM-DD or a database date-time
+     * string (including Eloquent's SQLite serialization). Validate the full
+     * representation and the actual calendar day, then discard the time.
+     */
+    private static function storedCalendarDate(mixed $value): ?CarbonImmutable
+    {
+        if (! is_string($value) || ! preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})(?: (?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{1,6})?)?\z/', $value, $parts)) {
+            return null;
+        }
+
+        $year = (int) $parts[1];
+        $month = (int) $parts[2];
+        $day = (int) $parts[3];
+        if (! checkdate($month, $day, $year)) {
+            return null;
+        }
+
+        return CarbonImmutable::createMidnightDate($year, $month, $day, 'UTC');
     }
 }
