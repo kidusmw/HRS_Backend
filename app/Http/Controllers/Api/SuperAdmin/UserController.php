@@ -39,7 +39,7 @@ class UserController extends Controller
      */
     public function index(Request $request)
     {
-        $query = User::with('hotel');
+        $query = User::with('hotel')->withLastRecordedLogin();
 
         if ($search = $request->string('search')->toString()) {
             $query->where(function ($q) use ($search) {
