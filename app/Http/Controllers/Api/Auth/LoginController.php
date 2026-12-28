@@ -44,49 +44,7 @@ class LoginController extends Controller
                 }
             }
 
-            // Optional: rotate tokens on each login to reduce token reuse risk
-            // (Deletes existing tokens for this user so a fresh token with accurate abilities is used)
-            $user->tokens()->delete();
-
-            // Map granular abilities by role; avoid using role names as abilities
-            // Keep it simple and explicit for maintainability
-            $abilities = [];
-            switch ($user->role) {
-                case UserRole::SUPERADMIN:
-                    $abilities = ['*']; // Full access; middleware still enforces DB role
-                    break;
-                case UserRole::ADMIN:
-                    $abilities = [
-                        'user.create', 'user.read', 'user.update', 'user.deactivate',
-                        'staff.manage', 'reservation.manage', 'room.manage',
-                    ];
-                    break;
-                case UserRole::MANAGER:
-                    $abilities = [
-                        'reservation.manage', 'reservation.read', 'room.manage', 'report.read',
-                    ];
-                    break;
-                case UserRole::RECEPTIONIST:
-                    $abilities = [
-                        'reservation.create', 'reservation.read', 'reservation.update',
-                        'checkin.process', 'checkout.process',
-                    ];
-                    break;
-                case UserRole::CLIENT:
-                default:
-                    $abilities = ['reservation.create', 'reservation.read', 'profile.update'];
-                    break;
-            }
-
-            // Create a new personal access token for the user with granular abilities
-            $token = $user->createToken('auth_token', $abilities)->plainTextToken;
-
-            // Log login action for attendance tracking
-            AuditLogger::log('user.login', $user, $user->hotel_id, [
-                'user_id' => $user->id,
-                'user_name' => $user->name,
-                'login_time' => now()->toIso8601String(),
-            ]);
+            $token = $this->issueLoginToken($user);
 
             return response()->json([
                 'message' => 'Login successful',
@@ -162,17 +120,7 @@ class LoginController extends Controller
                     $user->forceFill(['google_subject' => $subject])->save();
                 }
 
-                $user->tokens()->delete();
-                $token = $user->createToken('auth_token', [
-                    'reservation.create', 'reservation.read', 'profile.update',
-                ])->plainTextToken;
-
-                AuditLogger::log('user.login', $user, $user->hotel_id, [
-                    'user_id' => $user->id,
-                    'user_name' => $user->name,
-                    'login_time' => now()->toIso8601String(),
-                    'method' => 'google',
-                ]);
+                $token = $this->issueLoginToken($user, 'google');
 
                 return response()->json([
                     'message' => 'Google authentication successful',
@@ -184,5 +132,42 @@ class LoginController extends Controller
         } catch (\Throwable $e) {
             return response()->json(['message' => 'Google authentication failed'], 400);
         }
+    }
+
+    /**
+     * Called only after successful authentication, inside the existing transaction.
+     */
+    private function issueLoginToken(User $user, ?string $method = null): string
+    {
+        $abilities = match ($user->role) {
+            UserRole::SUPERADMIN => ['*'],
+            UserRole::ADMIN => [
+                'user.create', 'user.read', 'user.update', 'user.deactivate',
+                'staff.manage', 'reservation.manage', 'room.manage',
+            ],
+            UserRole::MANAGER => [
+                'reservation.manage', 'reservation.read', 'room.manage', 'report.read',
+            ],
+            UserRole::RECEPTIONIST => [
+                'reservation.create', 'reservation.read', 'reservation.update',
+                'checkin.process', 'checkout.process',
+            ],
+            default => ['reservation.create', 'reservation.read', 'profile.update'],
+        };
+
+        $user->tokens()->delete();
+        $token = $user->createToken('auth_token', $abilities)->plainTextToken;
+
+        $meta = [
+            'user_id' => $user->id,
+            'user_name' => $user->name,
+            'login_time' => now()->toIso8601String(),
+        ];
+        if ($method !== null) {
+            $meta['method'] = $method;
+        }
+        AuditLogger::log('user.login', $user, $user->hotel_id, $meta);
+
+        return $token;
     }
 }

@@ -11,20 +11,17 @@ class ChapaWebhookController extends Controller
 {
     public function __construct(
         private HandleChapaWebhookAction $handleWebhookAction
-    ) {
-    }
+    ) {}
 
     /**
-     * Handle Chapa webhook (authoritative path)
-     * Note: Webhook signature verification should be added per Chapa documentation
+     * Forward the original webhook body and signature candidates for verification.
      */
     public function handle(Request $request): JsonResponse
     {
         // Chapa may send one or more signature headers; accept any valid signature.
         $signatures = array_values(array_filter([
-            $request->header('Chapa-Signature'),
+            $request->header('chapa-signature'),
             $request->header('x-chapa-signature'),
-            $request->header('X-Chapa-Signature'),
         ]));
 
         // Verify signature against the RAW body (do not re-encode JSON)
@@ -37,4 +34,3 @@ class ChapaWebhookController extends Controller
         ]);
     }
 }
-
