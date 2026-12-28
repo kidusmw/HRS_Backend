@@ -84,7 +84,7 @@ Source: routes/api.php at c38d61b82bd12c716a4dd9c740e122496aa0c582. 113 explicit
 | GET | `/api/receptionist/availability/checkin-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/receptionist/availability/checkout-dates` | Feature/Customer/AvailabilityCalendarTest.php |
 | GET | `/api/receptionist/reservations` | Feature/Receptionist/RoomOperationsTest.php; Feature/Payments/CP03AggregateIntegrityTest.php; Feature/Payments/CP03IR01PaymentProjectionTest.php |
-| POST | `/api/receptionist/reservations` | Feature/Receptionist/WalkInTest.php; Feature/Receptionist/WalkInAccountIntegrityTest.php (promoted account regressions); Feature/Receptionist/CP04WalkInRollbackTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Concurrency/InventoryAndPaymentRaceTest.php |
+| POST | `/api/receptionist/reservations` | Feature/Receptionist/WalkInTest.php; Feature/Receptionist/WalkInAccountIntegrityTest.php (promoted account regressions); Feature/Receptionist/CP04WalkInRollbackTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Concurrency/InventoryAndPaymentRaceTest.php; Feature/Receptionist/CP04WalkInCalendarTest.php; Feature/Receptionist/CP04WalkInCalendarBoundaryTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/confirm` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/cancel` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php |
 | PATCH | `/api/receptionist/reservations/{id}/check-in` | Feature/Receptionist/ReservationLifecycleTest.php; Feature/Receptionist/CP04BookingAtomicityTest.php; Feature/Receptionist/CP04InventorySafetyTest.php |
