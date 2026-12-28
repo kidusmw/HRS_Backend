@@ -82,6 +82,7 @@ class HotelController extends Controller
             if ($hotel->primary_admin_id) {
                 $admin = User::query()->where('role', UserRole::ADMIN->value)->lockForUpdate()->find($hotel->primary_admin_id);
                 abort_unless($admin, 422, 'Primary administrator is no longer eligible');
+                $this->assertPrimaryAdminAssignment($admin, $hotel->id);
                 if ($admin) {
                     $admin->hotel_id = $hotel->id;
                     $admin->save();
@@ -109,11 +110,10 @@ class HotelController extends Controller
         return DB::transaction(function () use ($request, $id) {
             CurrentWriteAuthority::requireCurrent(request(), lock: true);
             try {
-                $hotel = Hotel::findOrFail($id);
+                $hotel = Hotel::query()->lockForUpdate()->findOrFail($id);
             } catch (ModelNotFoundException $e) {
                 \Log::error('Hotel not found for update', [
                     'hotel_id' => $id,
-                    'request_data' => $request->all(),
                 ]);
 
                 return response()->json([
@@ -135,6 +135,7 @@ class HotelController extends Controller
                     // Validate that the user exists and is an admin
                     $user = User::query()->lockForUpdate()->find($primaryAdminId);
                     abort_unless($user && $user->role === UserRole::ADMIN, 422, 'Primary administrator is no longer eligible');
+                    $this->assertPrimaryAdminAssignment($user, $hotel->id);
                     if ($user && $user->role === UserRole::ADMIN) {
                         $validated['primary_admin_id'] = (int) $primaryAdminId;
                     }
@@ -189,6 +190,15 @@ class HotelController extends Controller
                 }
             }
 
+            if ($request->has('primary_admin_id') && $newPrimaryAdminId && $oldPrimaryAdminId === $newPrimaryAdminId) {
+                $admin = User::query()->lockForUpdate()->findOrFail($newPrimaryAdminId);
+                $this->assertPrimaryAdminAssignment($admin, $hotel->id);
+                if ($admin->hotel_id === null) {
+                    $admin->hotel_id = $hotel->id;
+                    $admin->save();
+                }
+            }
+
             // Refresh the hotel from database and reload primaryAdmin relationship
             $hotel->refresh();
             $hotel->load('primaryAdmin');
@@ -204,6 +214,13 @@ class HotelController extends Controller
 
             return new HotelResource($hotel);
         });
+    }
+
+    private function assertPrimaryAdminAssignment(User $admin, int $hotelId): void
+    {
+        abort_unless(($admin->hotel_id === null || $admin->hotel_id === $hotelId)
+            && ! Hotel::query()->where('primary_admin_id', $admin->id)->where('id', '!=', $hotelId)->exists(),
+            422, 'Reassign the administrator explicitly before assigning another hotel');
     }
 
     public function destroy(int $id)
@@ -235,35 +252,11 @@ class HotelController extends Controller
                 $hotelId = $hotel->id;
                 $hotelName = $hotel->name;
 
-                // Manually handle deletion of related records to ensure proper cleanup
-                // This is more reliable than relying solely on database cascades
-
-                // 1. Delete all reservations through rooms (cascade through rooms)
-                $roomIds = $hotel->rooms()->pluck('id');
-                if ($roomIds->isNotEmpty()) {
-                    Reservation::whereIn('room_id', $roomIds)->delete();
-                }
-
-                // 2. Delete all rooms (cascade should handle this, but doing it explicitly)
-                $hotel->rooms()->delete();
-
-                // 3. Delete hotel settings (cascade should handle this)
-                $hotel->settings()->delete();
-
-                // 4. Unassign all users from this hotel (nullOnDelete should handle this)
-                // But we'll do it explicitly to be safe
+                // Clear tenant and supervisor assignments together. The protected
+                // room/reservation/settings relationships are removed by existing foreign keys.
                 $hotel->users()->update(['hotel_id' => null, 'supervisor_id' => null]);
 
-                // 5. Unassign primary admin's hotel_id before deletion
-                if ($hotel->primary_admin_id) {
-                    $primaryAdmin = User::find($hotel->primary_admin_id);
-                    if ($primaryAdmin && $primaryAdmin->hotel_id === $hotelId) {
-                        $primaryAdmin->hotel_id = null;
-                        $primaryAdmin->save();
-                    }
-                }
-
-                // 6. Preserve the deletion audit independently of the removed hotel FK.
+                // Preserve the deletion audit independently of the removed hotel FK.
                 AuditLogger::log('hotel.deleted', auth()->user(), null, [
                     'hotel_id' => $hotelId,
                     'hotel_name' => $hotelName,

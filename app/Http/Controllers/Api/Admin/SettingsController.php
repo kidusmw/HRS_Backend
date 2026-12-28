@@ -3,19 +3,18 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Http\Requests\Admin\UpdateHotelSettingsRequest;
 use App\Models\HotelSetting;
 use App\Services\AuditLogger;
-use App\Http\Requests\Admin\UpdateHotelSettingsRequest;
 use App\Support\Media;
-use Illuminate\Support\Facades\DB;
 
 class SettingsController extends Controller
 {
     /**
      * Get hotel settings for the admin's hotel
+     *
      * @return \Illuminate\Http\JsonResponse
-     * 
+     *
      * Returns all hotel-specific settings.
      * Returns default values if settings are not configured.
      */
@@ -26,7 +25,7 @@ class SettingsController extends Controller
         $hotelId = $user->hotel_id;
         $hotel = \App\Models\Hotel::findOrFail($hotelId);
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
                 'message' => 'User is not associated with a hotel'
             ], 400);
@@ -56,9 +55,9 @@ class SettingsController extends Controller
 
     /**
      * Update hotel settings for the admin's hotel
-     * @param UpdateHotelSettingsRequest $request
+     *
      * @return \Illuminate\Http\JsonResponse
-     * 
+     *
      * Updates hotel-specific settings.
      * Logs changes via AuditLogger.
      */
@@ -68,7 +67,7 @@ class SettingsController extends Controller
         $hotelId = $user->hotel_id;
         $hotel = $user->hotel;
 
-        if (!$hotelId) {
+        if (! $hotelId) {
             return response()->json([
                 'message' => 'User is not associated with a hotel'
             ], 400);
@@ -76,16 +75,15 @@ class SettingsController extends Controller
 
         $changes = [];
 
-        // Helper to parse booleans from form data ("1"/"0"/"true"/"false" strings)
-        $parseBool = fn($key) => filter_var($request->input($key), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        $validated = $request->validated();
 
-        // Settings to save (key => value)
+        // Omitted settings are not writes. Explicit false and zero are valid.
         $settingsToSave = [
-            'check_in_time' => $request->input('checkInTime'),
-            'check_out_time' => $request->input('checkOutTime'),
-            'cancellation_hours' => $request->filled('cancellationHours') ? (int) $request->input('cancellationHours') : null,
-            'allow_online_booking' => $parseBool('allowOnlineBooking'),
-            'email_notifications' => $parseBool('emailNotifications'),
+            'check_in_time' => $validated['checkInTime'] ?? null,
+            'check_out_time' => $validated['checkOutTime'] ?? null,
+            'cancellation_hours' => array_key_exists('cancellationHours', $validated) ? (int) $validated['cancellationHours'] : null,
+            'allow_online_booking' => array_key_exists('allowOnlineBooking', $validated) ? $request->boolean('allowOnlineBooking') : null,
+            'email_notifications' => array_key_exists('emailNotifications', $validated) ? $request->boolean('emailNotifications') : null,
         ];
 
         // Save each setting (direct upsert to ensure persistence)
@@ -114,7 +112,7 @@ class SettingsController extends Controller
         if ($request->hasFile('logo')) {
             $file = $request->file('logo');
             $extension = $file->getClientOriginalExtension() ?: 'png';
-            $filename = 'logo_' . $hotelId . '.' . $extension;
+            $filename = 'logo_'.$hotelId.'.'.$extension;
             $path = $file->storeAs("hotel-logos/{$hotelId}", $filename, Media::diskName());
 
             $oldValue = $hotel?->logo_path;
@@ -127,7 +125,7 @@ class SettingsController extends Controller
         }
 
         // Log the settings update if there were any changes
-        if (!empty($changes)) {
+        if (! empty($changes)) {
             AuditLogger::log('Hotel Settings Updated', $user, $hotelId, [
                 'changes' => $changes,
             ]);
@@ -136,5 +134,3 @@ class SettingsController extends Controller
         return $this->get();
     }
 }
-
-
