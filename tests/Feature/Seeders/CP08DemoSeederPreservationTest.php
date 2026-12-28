@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Hash;
 
 it('CP08 demo root seed rejects unrelated business data and rolls back superadmin creation', function () {
     $hotel = Hotel::factory()->create();
-    $before = $hotel->getRawOriginal();
+    $before = $hotel->fresh()->getRawOriginal();
 
     expect(fn () => Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--force' => true]))
         ->toThrow(RuntimeException::class, 'Demo fixtures require an empty demo database or a complete existing demo fixture set.');
@@ -34,7 +34,7 @@ it('CP08 direct superadmin seed rejects an existing nonprivileged identity witho
         'phone_number' => '+251913584756',
         'role' => UserRole::CLIENT,
     ]);
-    $before = $user->getRawOriginal();
+    $before = $user->fresh()->getRawOriginal();
 
     expect(fn () => Artisan::call('db:seed', ['--class' => SuperAdminSeeder::class, '--force' => true]))
         ->toThrow(RuntimeException::class, 'Demo super administrator identity conflicts with an existing account.');
@@ -49,7 +49,7 @@ it('CP08 direct sample seed refuses a partial fixture set without modifying exis
         'email' => 'grand@stayfinder.example.test',
         'phone' => '+251900000101',
     ]);
-    $before = $hotel->getRawOriginal();
+    $before = $hotel->fresh()->getRawOriginal();
 
     expect(fn () => Artisan::call('db:seed', ['--class' => SampleDataSeeder::class, '--force' => true]))
         ->toThrow(RuntimeException::class, 'Demo fixtures require an empty demo database or a complete existing demo fixture set.');
