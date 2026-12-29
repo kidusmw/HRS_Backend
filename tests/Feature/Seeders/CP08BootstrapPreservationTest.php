@@ -74,8 +74,13 @@ it('CP08 bootstrap does not disclose raw exception material on failure', functio
 });
 
 it('CP08 bootstrap command rejects noninteractive use before connecting to an invalid database', function () {
+    $previous = config('database.default');
     config(['database.default' => 'cp08-unconfigured-connection']);
 
-    expect(Artisan::call('stayfinder:bootstrap', ['--no-interaction' => true]))->toBe(1)
-        ->and(Artisan::output())->toContain('requires interactive confirmation');
+    try {
+        expect(Artisan::call('stayfinder:bootstrap', ['--no-interaction' => true]))->toBe(1)
+            ->and(Artisan::output())->toContain('requires interactive confirmation');
+    } finally {
+        config(['database.default' => $previous]);
+    }
 });
