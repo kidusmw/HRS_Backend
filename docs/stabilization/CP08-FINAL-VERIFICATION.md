@@ -84,3 +84,7 @@ Run 52354067360 at 86876a7e60a456bb3cd2c57750c522e85f7c4940: baseline 607 passed
 ## Bootstrap preservation GREEN; C01 begins
 
 Run 52489590582 at 5632cac6c1af24a836e5d95fa0a078654bfe899a: baseline 729/4448, cached config 6/30, regression 17 failed/4 passed/70 assertions, all 17 inherited failure records identical to CP07 excluding duration; 113 routes, 6 selected mutants, 203 Pint files, five complete exact-head manifests. All prior 122 failures resolved by test-only configuration restoration. Local seeder/bootstrap functional preservation gate passes. PostgreSQL concurrency/target qualification, secure operational audit and hosted demo remain outstanding. Begin C01 test-only explicit factory contract (see CP08-C-FACTORIES.md). 18 new RED cases expected; no application/factory source changes, no workflow/deployment or prior frozen branch changes. Existing legacy SQLite CI is not integrated PostgreSQL qualification and does not reverse owner retirement decision.
+
+## C01 RED verified; implementation
+
+Run 52490122061 at 1d266cf5b6b8d654c1d9e8b96595dbb5fe9a7d8c verified all 18 expected missing-method RED cases; 729 permanent/4448, cache 6/30, inherited 17 records unchanged, 113 routes, 6 selected mutants, 204 Pint files, five complete manifests. Add explicit factory states in three existing factories; retain legacy defaults and exact RED blob. See CP08-C-FACTORIES.md for scope and limitations. Expected 729 baseline, 17 inherited regression failures and 22 passing regression cases (18 new). Actual GREEN and permanent promotion still required.

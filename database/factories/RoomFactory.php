@@ -27,4 +27,19 @@ class RoomFactory extends Factory
             'description' => fake()->sentence(),
         ];
     }
+
+    public function available(): static
+    {
+        return $this->state(['status' => RoomStatus::AVAILABLE]);
+    }
+
+    public function unavailable(): static
+    {
+        return $this->state(['status' => RoomStatus::UNAVAILABLE]);
+    }
+
+    public function maintenance(): static
+    {
+        return $this->state(['status' => RoomStatus::MAINTENANCE]);
+    }
 }
