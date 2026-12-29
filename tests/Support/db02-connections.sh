@@ -31,9 +31,16 @@ done
 [[ "$(sql -Atqc 'SHOW ssl')" == on ]]
 php artisan config:clear
 DB_SSLMODE=require php artisan migrate --force --no-interaction
-DB_SSLMODE=require php tests/Support/db02-connection-probe.php direct-fields
+# A rendered Laravel console exception can exit zero. Require each success marker too.
+run_connection_probe() {
+  local mode=$1 marker="PASS $1:"
+  if [[ "$mode" == pool-no-tls ]]; then marker='PASS E04: pool refuses non-TLS client'; fi
+  php tests/Support/db02-connection-probe.php "$mode" | tee "$scratch/$mode.log"
+  grep -Fq "$marker" "$scratch/$mode.log" || { echo "FAIL: missing $mode completion"; return 1; }
+}
+DB_SSLMODE=require run_connection_probe direct-fields
 # Deliberately vary the base port and sslmode; the URL must override both.
-DB_PORT=1 DB_SSLMODE=disable DB_URL='postgresql://hrs_db02_ci:ci-only-disposable@127.0.0.1:5432/hrs_db02_ci?sslmode=require' php tests/Support/db02-connection-probe.php direct-url
+DB_PORT=1 DB_SSLMODE=disable DB_URL='postgresql://hrs_db02_ci:ci-only-disposable@127.0.0.1:5432/hrs_db02_ci?sslmode=require' run_connection_probe direct-url
 # Package installed only on disposable runner; process listens on loopback.
 pgbouncer --version
 printf '"hrs_db02_ci" "ci-only-disposable"\n' > "$scratch/users.txt"
@@ -63,6 +70,7 @@ for i in {1..20}; do
   if (echo > /dev/tcp/127.0.0.1/16432) 2>/dev/null; then break; fi
   sleep 1
 done
-DB_SSLMODE=disable DB_URL='postgresql://hrs_db02_ci:ci-only-disposable@127.0.0.1:16432/hrs_db02_ci?sslmode=require' php tests/Support/db02-connection-probe.php pool-url
-DB_SSLMODE=require DB_URL='postgresql://hrs_db02_ci:ci-only-disposable@127.0.0.1:16432/hrs_db02_ci?sslmode=disable' php tests/Support/db02-connection-probe.php pool-no-tls
+export DB_PGSQL_TRANSACTION_POOL=true
+DB_SSLMODE=disable DB_URL='postgresql://hrs_db02_ci:ci-only-disposable@127.0.0.1:16432/hrs_db02_ci?sslmode=require' run_connection_probe pool-url
+DB_SSLMODE=require DB_URL='postgresql://hrs_db02_ci:ci-only-disposable@127.0.0.1:16432/hrs_db02_ci?sslmode=disable' run_connection_probe pool-no-tls
 echo 'PASS E: local direct and transaction-pooled TLS qualification; Neon endpoint not exercised'
