@@ -22,7 +22,7 @@ return new class extends Migration
         $duplicates = DB::table('hotels')
             ->select('phone', DB::raw('COUNT(*) as c'))
             ->groupBy('phone')
-            ->having('c', '>', 1)
+            ->havingRaw('COUNT(*) > 1')
             ->count();
 
         if ($duplicates > 0) {
@@ -34,12 +34,12 @@ return new class extends Migration
         // 1) Ensure NOT NULL when supported.
         // SQLite cannot reliably ALTER COLUMN to set NOT NULL without table rebuild; enforce via validation there.
         if ($driver === 'mysql' || $driver === 'mariadb') {
-            DB::statement("ALTER TABLE hotels MODIFY phone VARCHAR(255) NOT NULL");
+            DB::statement('ALTER TABLE hotels MODIFY phone VARCHAR(255) NOT NULL');
         } elseif ($driver === 'pgsql') {
-            DB::statement("ALTER TABLE hotels ALTER COLUMN phone SET NOT NULL");
+            DB::statement('ALTER TABLE hotels ALTER COLUMN phone SET NOT NULL');
         } elseif ($driver === 'sqlsrv') {
             // Best-effort; SQL Server requires knowing the current type length. Defaulting to NVARCHAR(255).
-            DB::statement("ALTER TABLE hotels ALTER COLUMN phone NVARCHAR(255) NOT NULL");
+            DB::statement('ALTER TABLE hotels ALTER COLUMN phone NVARCHAR(255) NOT NULL');
         }
 
         // 2) Add unique index (works across drivers).
@@ -57,14 +57,12 @@ return new class extends Migration
         $driver = Schema::getConnection()->getDriverName();
 
         if ($driver === 'mysql' || $driver === 'mariadb') {
-            DB::statement("ALTER TABLE hotels MODIFY phone VARCHAR(255) NULL");
+            DB::statement('ALTER TABLE hotels MODIFY phone VARCHAR(255) NULL');
         } elseif ($driver === 'pgsql') {
-            DB::statement("ALTER TABLE hotels ALTER COLUMN phone DROP NOT NULL");
+            DB::statement('ALTER TABLE hotels ALTER COLUMN phone DROP NOT NULL');
         } elseif ($driver === 'sqlsrv') {
-            DB::statement("ALTER TABLE hotels ALTER COLUMN phone NVARCHAR(255) NULL");
+            DB::statement('ALTER TABLE hotels ALTER COLUMN phone NVARCHAR(255) NULL');
         }
         // SQLite: no-op (nullable is the original behavior; table rebuild would be needed).
     }
 };
-
-

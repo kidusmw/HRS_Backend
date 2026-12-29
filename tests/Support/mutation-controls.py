@@ -8,8 +8,12 @@ from pathlib import Path
 
 assert os.environ.get("GITHUB_ACTIONS") == "true"
 assert os.environ.get("APP_ENV") == "testing"
-assert os.environ.get("DB_CONNECTION") == "sqlite"
-assert os.environ.get("DB_DATABASE") == ":memory:"
+assert os.environ.get("DB_CONNECTION") == "pgsql"
+assert os.environ.get("DB_DATABASE") == "hrs_db02_ci"
+assert os.environ.get("DB_HOST") == "127.0.0.1"
+assert os.environ.get("DB_PORT") == "5432"
+assert os.environ.get("DB_USERNAME") == "hrs_db02_ci"
+assert not os.environ.get("DB_URL")
 
 # Exact source shape, number of matching fragments, replacement, focused suite.
 CASES = [

@@ -1,0 +1,199 @@
+name: DB02 Laravel PostgreSQL compatibility
+
+on:
+  push:
+    branches: ['qualification/db02-laravel-pgsql']
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/db02-postgresql.yml'
+      - 'tests/Support/db02-*'
+      - 'database/migrations/**'
+      - 'config/database.php'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migration:
+    name: PostgreSQL 16 migration (${{ matrix.fixture }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: ['fresh', 'valid', 'duplicate', 'null', 'empty']
+    services:
+      postgres:
+        image: postgres:16.16
+        env:
+          POSTGRES_DB: hrs_db02_ci
+          POSTGRES_USER: hrs_db02_ci
+          POSTGRES_PASSWORD: ci-only-disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hrs_db02_ci -d hrs_db02_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_URL: http://localhost
+      DB_CONNECTION: pgsql
+      DB_DATABASE: hrs_db02_ci
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_USERNAME: hrs_db02_ci
+      DB_PASSWORD: ci-only-disposable
+      DB_URL: ""
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      MAIL_FROM_ADDRESS: ci@example.test
+      FILESYSTEM_DISK: local
+      MEDIA_DISK: public
+      CHAPA_SECRET_KEY: fake-ci-key
+      CHAPA_WEBHOOK_SECRET: fake-ci-secret
+      CHAPA_BASE_URL: https://gateway.example.test/v1
+      GOOGLE_CLIENT_ID: fake-ci-client
+      GOOGLE_CLIENT_SECRET: fake-ci-secret
+      GOOGLE_REDIRECT_URI: http://localhost/api/auth/google/callback
+      DB02_FIXTURE: ${{ matrix.fixture }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_pgsql
+          coverage: none
+          tools: composer:v2
+      - name: Prepare isolated application
+        run: |
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache build/db02
+          printf 'APP_ENV=testing\n' > .env
+          printf 'APP_ENV=testing\n' > .env.testing
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Clear config and qualify migrations
+        env:
+          DB02_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          php artisan config:clear
+          bash tests/Support/db02-migrations.sh
+      - name: Retain evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db02-migration-${{ matrix.fixture }}
+          path: build/db02
+          if-no-files-found: error
+          retention-days: 14
+
+  parity:
+    name: PostgreSQL fresh versus seeded schema parity
+    needs: migration
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: db02-migration-fresh
+          path: fresh
+      - uses: actions/download-artifact@v4
+        with:
+          name: db02-migration-valid
+          path: valid
+      - name: Verify equivalent catalog inventories
+        run: |
+          set -euo pipefail
+          for file in catalog-columns.jsonl catalog-indexes.jsonl catalog-constraints.jsonl; do
+            test -s "fresh/$file"
+            test -s "valid/$file"
+            diff -u "fresh/$file" "valid/$file"
+            echo "PASS parity $file rows=$(wc -l < "fresh/$file")"
+            sha256sum "fresh/$file" "valid/$file"
+          done
+          echo "PASS: fresh and seeded upgrade catalog equivalence for inspected columns, indexes and constraints"
+
+  connection:
+    name: PostgreSQL direct and transaction-pooled TLS connection
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16.16
+        env:
+          POSTGRES_DB: hrs_db02_ci
+          POSTGRES_USER: hrs_db02_ci
+          POSTGRES_PASSWORD: ci-only-disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hrs_db02_ci -d hrs_db02_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_URL: http://localhost
+      DB_CONNECTION: pgsql
+      DB_DATABASE: hrs_db02_ci
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_USERNAME: hrs_db02_ci
+      DB_PASSWORD: ci-only-disposable
+      DB_URL: ""
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      MAIL_FROM_ADDRESS: ci@example.test
+      FILESYSTEM_DISK: local
+      MEDIA_DISK: public
+      CHAPA_SECRET_KEY: fake-ci-key
+      CHAPA_WEBHOOK_SECRET: fake-ci-secret
+      CHAPA_BASE_URL: https://gateway.example.test/v1
+      GOOGLE_CLIENT_ID: fake-ci-client
+      GOOGLE_CLIENT_SECRET: fake-ci-secret
+      GOOGLE_REDIRECT_URI: http://localhost/api/auth/google/callback
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_pgsql
+          coverage: none
+          tools: composer:v2
+      - name: Prepare isolated application
+        run: |
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache build/db02-connections
+          printf 'APP_ENV=testing\n' > .env
+          printf 'APP_ENV=testing\n' > .env.testing
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Install local transaction pooler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pgbouncer
+      - name: Qualify direct and pooled connections
+        env:
+          DB02_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash tests/Support/db02-connections.sh
+      - name: Retain connection evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db02-connections
+          path: build/db02-connections
+          if-no-files-found: error
+          retention-days: 14

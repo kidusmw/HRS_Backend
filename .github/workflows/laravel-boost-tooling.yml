@@ -20,12 +20,31 @@ jobs:
       matrix:
         php: ['8.2', '8.3']
         mode: [dev, production]
+    services:
+      postgres:
+        image: postgres:16.16
+        env:
+          POSTGRES_DB: hrs_db02_ci
+          POSTGRES_USER: hrs_db02_ci
+          POSTGRES_PASSWORD: ci-only-disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hrs_db02_ci -d hrs_db02_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
     env:
       APP_ENV: testing
       APP_DEBUG: 'false'
       APP_URL: http://localhost
-      DB_CONNECTION: sqlite
-      DB_DATABASE: ':memory:'
+      DB_CONNECTION: pgsql
+      DB_DATABASE: hrs_db02_ci
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_USERNAME: hrs_db02_ci
+      DB_PASSWORD: ci-only-disposable
+      DB_URL: ''
       MYSQL_ATTR_SSL_CA: ''
       CACHE_STORE: array
       SESSION_DRIVER: array
@@ -47,7 +66,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_pgsql, pdo_mysql
           coverage: none
           tools: composer:v2
       - name: Prepare isolated application
@@ -72,6 +91,10 @@ jobs:
           php artisan boost:mcp --help
           php artisan boost:install --help
           python3 tests/Support/boost-mcp-smoke.py
+      - name: Verify disposable PostgreSQL target
+        if: matrix.mode == 'dev'
+        run: |
+          php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); $n = config("database.default"); $c = config("database.connections.".$n); if ($n !== getenv("DB_CONNECTION") || !empty($c["url"]) || $c["host"] !== "127.0.0.1") exit(1); if ($n === "pgsql" && $c["database"] === "hrs_db02_ci" && $c["username"] === "hrs_db02_ci" && (string) $c["port"] === "5432") { $r = Illuminate\Support\Facades\DB::selectOne("SELECT current_database() AS db, current_user AS usr, version() AS version"); if ($r->db !== "hrs_db02_ci" || $r->usr !== "hrs_db02_ci") exit(1); echo json_encode($r), PHP_EOL; } elseif ($n === "mysql" && $c["database"] === "hrs_ci" && (string) $c["port"] === "3306" && empty($c["unix_socket"])) { echo "Isolated legacy MySQL target verified\n"; } else exit(1);'
       - name: Build existing frontend assets and run baseline
         if: matrix.mode == 'dev'
         run: |
@@ -181,7 +204,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_sqlite, pdo_mysql
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_pgsql, pdo_mysql
           coverage: none
           tools: composer:v2
       - name: Prepare isolated application

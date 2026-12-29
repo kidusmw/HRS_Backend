@@ -102,3 +102,26 @@ it('S11 excludes raw contact, special requests and arbitrary input from walk-in 
         $logger->popHandler();
     }
 });
+
+it('DB02-B searches exact reservation IDs and text without crossing hotel scope', function () {
+    $this->postJson('/api/receptionist/reservations', $this->payload)->assertCreated();
+    $own = Reservation::sole();
+    // Search includes guest account email; remove random UUID digits from this fixture.
+    $own->user->update(['email' => 'own-guest@walkin.local']);
+    $otherHotel = Hotel::factory()->create();
+    $otherRoom = Room::factory()->create(['hotel_id' => $otherHotel->id, 'price' => 100, 'status' => RoomStatus::AVAILABLE]);
+    $otherActor = User::factory()->create(['role' => UserRole::RECEPTIONIST, 'hotel_id' => $otherHotel->id]);
+    $this->actingAs($otherActor, 'sanctum');
+    $this->postJson('/api/receptionist/reservations', array_replace($this->payload, ['roomNumber' => $otherRoom->id]))->assertCreated();
+    $other = Reservation::whereKeyNot($own->id)->sole();
+
+    $this->actingAs($this->actor, 'sanctum');
+    foreach ([(string) $own->id, '000'.$own->id, $this->payload['guestEmail'], 'Walk-in Name'] as $term) {
+        $this->getJson('/api/receptionist/reservations?'.http_build_query(['search' => $term]))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $own->id);
+    }
+    foreach ([(string) $other->id, '9223372036854775808', '123abc', '1e99', 'no-such-guest'] as $term) {
+        $this->getJson('/api/receptionist/reservations?'.http_build_query(['search' => $term]))
+            ->assertOk()->assertJsonCount(0, 'data');
+    }
+});
