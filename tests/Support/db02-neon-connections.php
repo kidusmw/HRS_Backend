@@ -163,6 +163,53 @@ try {
 
             return $result === ['1'];
         };
+        // Fresh PDO, no Laravel connector or SET. Isolate execution, cursor close
+        // and destruction with simple-query sentinels that create no PDOStatement.
+        $newPdo = static fn () => new PDO(
+            "pgsql:host={$host};port=5432;dbname=stayfinder_qualification;sslmode=verify-full",
+            rawurldecode($parts['user']),
+            rawurldecode($parts['pass']),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]
+        );
+        foreach (['release', 'explicit'] as $lifecycle) {
+            $raw = null;
+            try {
+                $begin('fresh_'.$lifecycle);
+                $raw = $newPdo();
+                $pass(['php' => PHP_VERSION, 'libpq' => $raw->getAttribute(PDO::ATTR_CLIENT_VERSION),
+                    'disable_prepares' => $raw->getAttribute(PDO::PGSQL_ATTR_DISABLE_PREPARES)]);
+                $begin('execute_'.$lifecycle);
+                $raw->beginTransaction();
+                // PHP 8.3 names the first prepared statement on this handle pdo_stmt_00000001.
+                $probe = $raw->prepare("SELECT CAST(? AS int), EXISTS (SELECT FROM pg_prepared_statements WHERE name='pdo_stmt_00000001' AND statement=current_query())");
+                $probe->execute([42]);
+                $row = $probe->fetch(PDO::FETCH_NUM);
+                requireProbe($row[0] === 42, 'parameter round trip failed');
+                $probe->closeCursor();
+                $raw->exec('SELECT 1');
+                $pass(['client_name_visible' => $row[1]]);
+                if ($lifecycle === 'explicit') {
+                    // Surface the result of the same SQL that PHP 8.3 discards
+                    // in pgsql_stmt_dtor. Never target other clients' names.
+                    $begin('explicit_deallocate');
+                    $raw->exec('DEALLOCATE pdo_stmt_00000001');
+                    $pass();
+                } else {
+                    $begin('after_release');
+                    unset($probe);
+                    $raw->exec('SELECT 1');
+                    $pass();
+                }
+            } catch (Throwable $exception) {
+                $failure ??= $exception;
+                probeEvent($mode, $stage, 'fail', probeFailure($exception));
+            } finally {
+                if ($raw?->inTransaction()) {
+                    $raw->rollBack();
+                }
+                unset($probe, $raw);
+            }
+        }
         foreach (['laravel', 'pdo', 'psql'] as $writer) {
             $probeKey = $key.'-'.$writer;
             $txid = null;
@@ -179,6 +226,7 @@ try {
                         $returned = null;
                     });
                 } elseif ($writer === 'pdo') {
+                    $pdo = $newPdo();
                     requireProbe($pdo->beginTransaction(), 'raw PDO begin failed');
                     try {
                         $txid = (string) $pdo->query('SELECT pg_current_xact_id()::text')->fetchColumn();
