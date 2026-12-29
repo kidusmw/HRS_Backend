@@ -88,3 +88,7 @@ Run 52489590582 at 5632cac6c1af24a836e5d95fa0a078654bfe899a: baseline 729/4448, 
 ## C01 RED verified; implementation
 
 Run 52490122061 at 1d266cf5b6b8d654c1d9e8b96595dbb5fe9a7d8c verified all 18 expected missing-method RED cases; 729 permanent/4448, cache 6/30, inherited 17 records unchanged, 113 routes, 6 selected mutants, 204 Pint files, five complete manifests. Add explicit factory states in three existing factories; retain legacy defaults and exact RED blob. See CP08-C-FACTORIES.md for scope and limitations. Expected 729 baseline, 17 inherited regression failures and 22 passing regression cases (18 new). Actual GREEN and permanent promotion still required.
+
+## C01 functional GREEN; formatting correction
+
+Run 52490519629 at 6878252d6619ccd859e4887892361491930f1dc9: permanent 729/4448, cached config 6/30, regression 17 failed/22 passed/134 assertions. All 18 new factory tests passed, all 17 inherited structured failure records identical to CP07 excluding duration. Routes 113, selected mutants 6/6, five complete exact-SHA manifests. Pint failed in UserFactory and RoomFactory (2 of 206 files); normalize generic PHPDoc imports and paragraph spacing consistent with already passing ReservationFactory/HotelFactory. No runtime behavior change. Preserve original RED test blob 2679ed5bbc8120c7a45431d383c8ac3b6ae358c6 unchanged. Full GREEN remains conditional on exact-head style rerun; no promotion before clean evidence. No schema/dependency/workflow or deployed environment changes.
