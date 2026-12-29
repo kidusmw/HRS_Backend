@@ -64,7 +64,7 @@ function probeFailure(Throwable $error): array
 }
 
 $requestedMode = $argv[1] ?? '';
-$mode = in_array($requestedMode, ['direct', 'pooled', 'wrong-ca'], true) ? $requestedMode : 'invalid';
+$mode = in_array($requestedMode, ['direct', 'pooled', 'wrong-ca', 'direct-compare', 'pooled-compare'], true) ? $requestedMode : 'invalid';
 $stage = 'guard';
 $begin = function (string $next) use ($mode, &$stage): void {
     $stage = $next;
@@ -75,7 +75,7 @@ $pass = function (array $details = []) use ($mode, &$stage): void {
 };
 try {
     requireProbe(getenv('GITHUB_ACTIONS') === 'true' && app()->environment('testing'), 'CI only');
-    requireProbe(in_array($mode, ['direct', 'pooled', 'wrong-ca'], true), 'unknown mode');
+    requireProbe(in_array($mode, ['direct', 'pooled', 'wrong-ca', 'direct-compare', 'pooled-compare'], true), 'unknown mode');
     $url = getenv('STAYFINDER_DB02_E_URL');
     requireProbe(is_string($url) && $url !== '', 'missing isolated qualification secret');
     $parts = parse_url($url);
@@ -89,7 +89,7 @@ try {
         && ! empty($parts['pass']), 'unexpected qualification target');
 
     // Preserve the URL-encoded user/password, replace only the verified host and query.
-    $host = $mode === 'pooled' ? $pooled : $direct;
+    $host = str_starts_with($mode, 'pooled') ? $pooled : $direct;
     $secureUrl = 'postgresql://'.$parts['user'].':'.$parts['pass'].'@'.$host.':5432/stayfinder_qualification?sslmode=verify-full';
     config(['database.default' => 'pgsql', 'database.connections.pgsql.url' => $secureUrl, 'database.connections.pgsql.sslmode' => 'verify-full']);
     DB::purge('pgsql');
@@ -132,53 +132,144 @@ try {
         $begin('insert_commit');
         $connection->transaction(fn () => $connection->table($table)->insert(['probe_key' => $key, 'probe_value' => 'committed']));
         $pass();
-        $begin('native_prepare');
-        $statement = $pdo->prepare('SELECT probe_value FROM db02_e_qualification.connection_probe WHERE probe_key = ?');
-        requireProbe($statement instanceof PDOStatement, 'native prepare returned no statement');
-        $pass();
-        for ($i = 0; $i < 3; $i++) {
-            $iteration = $i + 1;
-            $begin('prepared_transaction_'.$iteration);
-            $connection->transaction(function () use ($statement, $key, $begin, $pass, $iteration) {
-                $begin('prepared_execute_'.$iteration);
-                requireProbe($statement->execute([$key]), 'prepared execute returned false');
-                $pass();
-                $begin('prepared_fetch_'.$iteration);
-                requireProbe($statement->fetchColumn() === 'committed', 'prepared read mismatch');
-                $pass();
-                $begin('prepared_close_'.$iteration);
+        if (str_ends_with($mode, '-compare')) {
+            // Independent direct witness: same restricted role, known direct host, verified TLS.
+            $directUrl = 'postgresql://'.$parts['user'].':'.$parts['pass'].'@'.$direct.':5432/stayfinder_qualification?sslmode=verify-full';
+            config(['database.connections.db02_witness' => array_replace(config('database.connections.pgsql'), ['url' => $directUrl])]);
+            $witness = DB::connection('db02_witness');
+            $witnessConfig = $witness->getConfig();
+            requireProbe($witnessConfig['host'] === $direct && $witnessConfig['database'] === 'stayfinder_qualification'
+                && $witnessConfig['username'] === 'stayfinder_db02_e_ci' && $witnessConfig['sslmode'] === 'verify-full', 'witness target mismatch');
+            $sql = 'SELECT probe_value FROM db02_e_qualification.connection_probe WHERE probe_key = ?';
+            $missing = $key.'-missing';
+            $classify = static function (mixed $value): string {
+                return match (true) {
+                    $value === 'committed' => 'expected',
+                    $value === false => 'false_no_row',
+                    $value === null => 'null',
+                    is_string($value) => 'unexpected_string',
+                    default => 'unexpected_type',
+                };
+            };
+            $check = function (string $label, callable $read, string $absent) use ($mode, $key, $missing, $classify, &$failure): void {
+                probeEvent($mode, $label, 'start');
+                try {
+                    $positive = $classify($read($key));
+                    $negative = $classify($read($missing));
+                    $matched = $positive === 'expected' && $negative === $absent;
+                    probeEvent($mode, $label, $matched ? 'pass' : 'fail', ['positive' => $positive, 'negative' => $negative]);
+                    if (! $matched) {
+                        $failure ??= new Db02ProbeAssertion('comparison mismatch');
+                    }
+                } catch (Throwable $exception) {
+                    probeEvent($mode, $label, 'fail', probeFailure($exception));
+                    $failure ??= $exception;
+                }
+            };
+            $check('direct_witness', fn ($value) => $witness->table($table)->where('probe_key', $value)->value('probe_value'), 'null');
+            $check('query_builder', fn ($value) => $connection->transaction(fn () => $connection->table($table)->where('probe_key', $value)->value('probe_value')), 'null');
+            // Keep raw PDO outside/inside transaction cases distinct.
+            $check('native_outside_prepare', function ($value) use ($connection, $pdo, $sql) {
+                $statement = $pdo->prepare($sql);
+
+                return $connection->transaction(function () use ($statement, $value) {
+                    $statement->execute([$value]);
+                    $result = $statement->fetchColumn();
+                    $statement->closeCursor();
+
+                    return $result;
+                });
+            }, 'false_no_row');
+            $check('native_inside_prepare', fn ($value) => $connection->transaction(function () use ($pdo, $sql, $value) {
+                $statement = $pdo->prepare($sql);
+                $statement->execute([$value]);
+                $result = $statement->fetchColumn();
                 $statement->closeCursor();
+
+                return $result;
+            }), 'false_no_row');
+            $check('native_explicit_bind', fn ($value) => $connection->transaction(function () use ($pdo, $sql, $value) {
+                $statement = $pdo->prepare($sql);
+                $statement->bindValue(1, $value, PDO::PARAM_STR);
+                $statement->execute();
+                $result = $statement->fetchColumn();
+                $statement->closeCursor();
+
+                return $result;
+            }), 'false_no_row');
+            // Diagnostic only. Restore original PDO settings even on failure.
+            $check('emulated_prepare', function ($value) use ($connection, $pdo, $sql) {
+                $previous = $pdo->getAttribute(PDO::ATTR_EMULATE_PREPARES);
+                try {
+                    requireProbe($pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, true), 'cannot enable diagnostic emulation');
+
+                    return $connection->transaction(function () use ($pdo, $sql, $value) {
+                        $statement = $pdo->prepare($sql);
+                        $statement->bindValue(1, $value, PDO::PARAM_STR);
+                        $statement->execute();
+                        $result = $statement->fetchColumn();
+                        $statement->closeCursor();
+
+                        return $result;
+                    });
+                } finally {
+                    $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, $previous);
+                }
+            }, 'false_no_row');
+            // Laravel and PDO should reference the same handle unless a reconnect occurred.
+            $begin('pdo_handle_identity');
+            requireProbe($connection->getPdo() === $pdo && $pdo->getAttribute(PDO::ATTR_EMULATE_PREPARES) === false, 'PDO handle changed or emulation not restored');
+            $pass();
+            $witness->disconnect();
+        } else {
+            $begin('native_prepare');
+            $statement = $pdo->prepare('SELECT probe_value FROM db02_e_qualification.connection_probe WHERE probe_key = ?');
+            requireProbe($statement instanceof PDOStatement, 'native prepare returned no statement');
+            $pass();
+            for ($i = 0; $i < 3; $i++) {
+                $iteration = $i + 1;
+                $begin('prepared_transaction_'.$iteration);
+                $connection->transaction(function () use ($statement, $key, $begin, $pass, $iteration) {
+                    $begin('prepared_execute_'.$iteration);
+                    requireProbe($statement->execute([$key]), 'prepared execute returned false');
+                    $pass();
+                    $begin('prepared_fetch_'.$iteration);
+                    requireProbe($statement->fetchColumn() === 'committed', 'prepared read mismatch');
+                    $pass();
+                    $begin('prepared_close_'.$iteration);
+                    $statement->closeCursor();
+                    $pass();
+                    $begin('prepared_commit_'.$iteration);
+                });
                 $pass();
-                $begin('prepared_commit_'.$iteration);
-            });
+            }
+            $begin('rollback_transaction');
+            // Match the exact synthetic exception object, not its message or base class.
+            $sentinel = new RuntimeException('synthetic rollback');
+            try {
+                $connection->transaction(function () use ($connection, $key, $table, $begin, $pass, $sentinel) {
+                    $begin('rollback_update');
+                    $connection->table($table)->where('probe_key', $key)->update(['probe_value' => 'rollback']);
+                    $pass();
+                    $begin('rollback_unwind');
+                    throw $sentinel;
+                });
+                throw new Db02ProbeAssertion('expected rollback');
+            } catch (Throwable $exception) {
+                if ($exception !== $sentinel) {
+                    throw $exception;
+                }
+            }
+            $pass();
+            $begin('disconnect');
+            $connection->disconnect();
+            $pass();
+            $begin('reconnect_read');
+            requireProbe($connection->table($table)->where('probe_key', $key)->value('probe_value') === 'committed', 'reconnect or rollback failed');
             $pass();
         }
-        $begin('rollback_transaction');
-        // Match the exact synthetic exception object, not its message or base class.
-        $sentinel = new RuntimeException('synthetic rollback');
-        try {
-            $connection->transaction(function () use ($connection, $key, $table, $begin, $pass, $sentinel) {
-                $begin('rollback_update');
-                $connection->table($table)->where('probe_key', $key)->update(['probe_value' => 'rollback']);
-                $pass();
-                $begin('rollback_unwind');
-                throw $sentinel;
-            });
-            throw new Db02ProbeAssertion('expected rollback');
-        } catch (Throwable $exception) {
-            if ($exception !== $sentinel) {
-                throw $exception;
-            }
-        }
-        $pass();
-        $begin('disconnect');
-        $connection->disconnect();
-        $pass();
-        $begin('reconnect_read');
-        requireProbe($connection->table($table)->where('probe_key', $key)->value('probe_value') === 'committed', 'reconnect or rollback failed');
-        $pass();
     } catch (Throwable $exception) {
-        $failure = $exception;
+        $failure ??= $exception;
         probeEvent($mode, $stage, 'fail', probeFailure($exception));
     } finally {
         // Report cleanup separately; never replace an earlier diagnostic.
@@ -197,7 +288,11 @@ try {
     if ($failure !== null) {
         exit(1);
     }
-    echo 'PASS Neon '.$mode.': verify-full, identity, scoped role, native prepared statement reuse, commit/rollback/reconnect/cleanup; backend pid='.(int) $identity->pid.PHP_EOL;
+    if (str_ends_with($mode, '-compare')) {
+        echo 'PASS Neon '.$mode.': query comparisons and cleanup'.PHP_EOL;
+    } else {
+        echo 'PASS Neon '.$mode.': verify-full, identity, scoped role, native prepared statement reuse, commit/rollback/reconnect/cleanup; backend pid='.(int) $identity->pid.PHP_EOL;
+    }
 } catch (Throwable $exception) {
     // Do not emit URL, username/password pairs, stack trace, SQL or raw exceptions.
     probeEvent($mode, $stage, 'fail', probeFailure($exception));

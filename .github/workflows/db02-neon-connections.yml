@@ -66,6 +66,8 @@ jobs:
           result=0
           php tests/Support/db02-neon-connections.php direct || result=1
           php tests/Support/db02-neon-connections.php pooled || result=1
+          php tests/Support/db02-neon-connections.php direct-compare || result=1
+          php tests/Support/db02-neon-connections.php pooled-compare || result=1
           scratch=$(mktemp -d)
           trap 'rm -rf "$scratch"' EXIT
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Unrelated DB02 test CA' -keyout "$scratch/key.pem" -out "$scratch/ca.pem" 2>/dev/null
