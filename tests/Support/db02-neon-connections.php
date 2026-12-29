@@ -64,7 +64,7 @@ function probeFailure(Throwable $error): array
 }
 
 $requestedMode = $argv[1] ?? '';
-$mode = in_array($requestedMode, ['direct', 'pooled', 'wrong-ca', 'direct-compare', 'pooled-compare'], true) ? $requestedMode : 'invalid';
+$mode = in_array($requestedMode, ['direct', 'pooled', 'wrong-ca', 'direct-compare', 'pooled-compare', 'direct-write', 'pooled-write'], true) ? $requestedMode : 'invalid';
 $stage = 'guard';
 $begin = function (string $next) use ($mode, &$stage): void {
     $stage = $next;
@@ -75,7 +75,7 @@ $pass = function (array $details = []) use ($mode, &$stage): void {
 };
 try {
     requireProbe(getenv('GITHUB_ACTIONS') === 'true' && app()->environment('testing'), 'CI only');
-    requireProbe(in_array($mode, ['direct', 'pooled', 'wrong-ca', 'direct-compare', 'pooled-compare'], true), 'unknown mode');
+    requireProbe(in_array($mode, ['direct', 'pooled', 'wrong-ca', 'direct-compare', 'pooled-compare', 'direct-write', 'pooled-write'], true), 'unknown mode');
     $url = getenv('STAYFINDER_DB02_E_URL');
     requireProbe(is_string($url) && $url !== '', 'missing isolated qualification secret');
     $parts = parse_url($url);
@@ -128,6 +128,126 @@ try {
     $table = 'db02_e_qualification.connection_probe';
     $pass();
     $failure = null;
+    if (str_ends_with($mode, '-write')) {
+        // Independent libpq client; no Laravel transaction state or PDO involved.
+        // All SQL strings below use only internally generated hex keys and fixed literals.
+        $psql = function (string $endpoint, string $sql) use ($parts, $direct, $pooled): array {
+            requireProbe(in_array($endpoint, [$direct, $pooled], true), 'psql endpoint guard');
+            $environment = array_replace(getenv(), [
+                'PGHOST' => $endpoint,
+                'PGPORT' => '5432',
+                'PGDATABASE' => 'stayfinder_qualification',
+                'PGUSER' => 'stayfinder_db02_e_ci',
+                'PGPASSWORD' => rawurldecode($parts['pass']),
+                'PGSSLMODE' => 'verify-full',
+                'PGCONNECT_TIMEOUT' => '15',
+                'PGOPTIONS' => '',
+            ]);
+            unset($environment['STAYFINDER_DB02_E_URL'], $environment['DB_URL'], $environment['PGSERVICE'], $environment['PGSERVICEFILE'], $environment['PGHOSTADDR']);
+            $process = proc_open(['psql', '-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $environment);
+            requireProbe(is_resource($process), 'psql launch failed');
+            fwrite($pipes[0], $sql);
+            fclose($pipes[0]);
+            $output = stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
+            // Never expose stderr, which can contain connection details.
+            stream_get_contents($pipes[2]);
+            fclose($pipes[2]);
+            requireProbe(proc_close($process) === 0, 'psql command failed');
+
+            return array_values(array_filter(explode("\n", trim($output)), static fn ($line) => $line !== ''));
+        };
+        $witness = function (string $endpoint, string $probeKey) use ($psql): bool {
+            requireProbe(preg_match('/^[a-z0-9-]+$/D', $probeKey) === 1, 'synthetic key guard');
+            $result = $psql($endpoint, "SELECT count(*) FROM db02_e_qualification.connection_probe WHERE probe_key='$probeKey' AND probe_value='committed';");
+
+            return $result === ['1'];
+        };
+        foreach (['laravel', 'pdo', 'psql'] as $writer) {
+            $probeKey = $key.'-'.$writer;
+            $txid = null;
+            $affected = null;
+            $inside = null;
+            $returned = null;
+            try {
+                $begin('write_'.$writer);
+                if ($writer === 'laravel') {
+                    $connection->transaction(function () use ($connection, $table, $probeKey, &$txid, &$affected, &$inside, &$returned) {
+                        $txid = (string) $connection->selectOne('SELECT pg_current_xact_id()::text AS xid')->xid;
+                        $affected = $connection->affectingStatement('INSERT INTO db02_e_qualification.connection_probe (probe_key, probe_value) VALUES (?, ?)', [$probeKey, 'committed']);
+                        $inside = $connection->table($table)->where('probe_key', $probeKey)->value('probe_value') === 'committed';
+                        $returned = null;
+                    });
+                } elseif ($writer === 'pdo') {
+                    requireProbe($pdo->beginTransaction(), 'raw PDO begin failed');
+                    try {
+                        $txid = (string) $pdo->query('SELECT pg_current_xact_id()::text')->fetchColumn();
+                        $stmt = $pdo->prepare('INSERT INTO db02_e_qualification.connection_probe (probe_key, probe_value) VALUES (?, ?) RETURNING probe_value');
+                        requireProbe($stmt->execute([$probeKey, 'committed']), 'raw PDO insert execute failed');
+                        $returned = $stmt->fetchColumn() === 'committed';
+                        $affected = $stmt->rowCount();
+                        $stmt->closeCursor();
+                        $stmt = $pdo->prepare('SELECT probe_value FROM db02_e_qualification.connection_probe WHERE probe_key = ?');
+                        $stmt->execute([$probeKey]);
+                        $inside = $stmt->fetchColumn() === 'committed';
+                        $stmt->closeCursor();
+                        requireProbe($pdo->commit(), 'raw PDO commit failed');
+                    } catch (Throwable $exception) {
+                        if ($pdo->inTransaction()) {
+                            $pdo->rollBack();
+                        }
+                        throw $exception;
+                    }
+                } else {
+                    requireProbe(preg_match('/^[a-z0-9-]+$/D', $probeKey) === 1, 'synthetic key guard');
+                    $lines = $psql($host, "BEGIN; SELECT pg_current_xact_id()::text; INSERT INTO db02_e_qualification.connection_probe (probe_key, probe_value) VALUES ('$probeKey', 'committed') RETURNING probe_value; SELECT count(*) FROM db02_e_qualification.connection_probe WHERE probe_key='$probeKey' AND probe_value='committed'; COMMIT;");
+                    $txid = $lines[0] ?? null;
+                    $returned = ($lines[1] ?? null) === 'committed';
+                    $inside = ($lines[2] ?? null) === '1';
+                }
+                $pass(['affected_rows' => $affected, 'returning_matches' => $returned, 'visible_inside_transaction' => $inside, 'transaction_id' => is_string($txid) && ctype_digit($txid) ? $txid : null]);
+                $begin('post_commit_'.$writer);
+                $directVisible = $witness($direct, $probeKey);
+                $pooledVisible = $witness($pooled, $probeKey);
+                $transactionStatus = 'unavailable';
+                if (is_string($txid) && ctype_digit($txid)) {
+                    try {
+                        $status = $psql($direct, "SELECT pg_xact_status('$txid'::xid8);");
+                        $transactionStatus = in_array($status[0] ?? '', ['committed', 'aborted', 'in progress'], true) ? $status[0] : 'unknown';
+                    } catch (Throwable) {
+                        // Diagnostic only: lack of xid status is not proof of rollback.
+                    }
+                }
+                $matched = $inside === true && $directVisible && $pooledVisible
+                    && ($writer !== 'laravel' || $affected === 1)
+                    && ($writer !== 'pdo' || ($returned === true && $affected === 1))
+                    && ($writer !== 'psql' || $returned === true);
+                probeEvent($mode, $stage, $matched ? 'pass' : 'fail', ['direct_visible' => $directVisible, 'pooled_visible' => $pooledVisible, 'transaction_status' => $transactionStatus]);
+                if (! $matched) {
+                    $failure ??= new Db02ProbeAssertion('write persistence mismatch');
+                }
+            } catch (Throwable $exception) {
+                $failure ??= $exception;
+                probeEvent($mode, $stage, 'fail', probeFailure($exception));
+            } finally {
+                try {
+                    $begin('cleanup_'.$writer);
+                    requireProbe(preg_match('/^[a-z0-9-]+$/D', $probeKey) === 1, 'synthetic key guard');
+                    $psql($direct, "DELETE FROM db02_e_qualification.connection_probe WHERE probe_key='$probeKey';");
+                    requireProbe(! $witness($direct, $probeKey) && ! $witness($pooled, $probeKey), 'cross endpoint cleanup failed');
+                    $pass();
+                } catch (Throwable $exception) {
+                    $failure ??= $exception;
+                    probeEvent($mode, $stage, 'fail', probeFailure($exception));
+                }
+            }
+        }
+        if ($failure !== null) {
+            exit(1);
+        }
+        echo 'PASS Neon '.$mode.': independent write persistence and cleanup'.PHP_EOL;
+        exit(0);
+    }
     try {
         $begin('insert_commit');
         $connection->transaction(fn () => $connection->table($table)->insert(['probe_key' => $key, 'probe_value' => 'committed']));
