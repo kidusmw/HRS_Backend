@@ -17,7 +17,7 @@ final class DisposableDatabaseGuard
             'pgsql' => ['5432', 'hrs_db02_ci', 'hrs_db02_ci', 'ci-only-disposable'],
             'mysql' => ['3306', 'hrs_ci', 'hrs_ci', 'ci-only-password'],
         ];
-        if ($environment !== 'testing' || ! isset($targets[$name])) {
+        if ($environment !== 'testing' || isset($targets[$name]) === false) {
             throw new RuntimeException(self::ERROR);
         }
 
@@ -28,7 +28,7 @@ final class DisposableDatabaseGuard
             || ($config['database'] ?? null) !== $database
             || ($config['username'] ?? null) !== $username
             || ($config['password'] ?? null) !== $password
-            || ! empty($config['url']) || ! empty($config['unix_socket'])
+            || empty($config['url']) === false || empty($config['unix_socket']) === false
             || array_key_exists('read', $config) || array_key_exists('write', $config)
             || ($name === 'pgsql' && ($config['search_path'] ?? null) !== 'public')) {
             throw new RuntimeException(self::ERROR);
@@ -38,12 +38,12 @@ final class DisposableDatabaseGuard
     public static function assertSafe(Application $app): void
     {
         $name = $app['config']->get('database.default');
-        if (! is_string($name)) {
+        if (is_string($name) === false) {
             throw new RuntimeException(self::ERROR);
         }
 
         $config = $app['config']->get('database.connections.'.$name);
-        if (! is_array($config)) {
+        if (is_array($config) === false) {
             throw new RuntimeException(self::ERROR);
         }
 
@@ -60,7 +60,7 @@ final class DisposableDatabaseGuard
 
         // Read-only identity check on the actual write handle, before any schema reset.
         $identity = $name === 'pgsql'
-            ? $connection->selectOne("SELECT current_database() AS db, current_user AS usr, current_schema() AS schema", [], false)
+            ? $connection->selectOne('SELECT current_database() AS db, current_user AS usr, current_schema() AS schema', [], false)
             : $connection->selectOne("SELECT DATABASE() AS db, SUBSTRING_INDEX(CURRENT_USER(), '@', 1) AS usr", [], false);
         if ($identity === null || $identity->db !== $config['database'] || $identity->usr !== $config['username']
             || ($name === 'pgsql' && $identity->schema !== 'public')) {
