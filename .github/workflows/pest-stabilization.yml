@@ -211,7 +211,7 @@ jobs:
         run: |
           mapfile -d '' -t files < <(git diff --name-only -z --diff-filter=ACM 956bef751c6c697a23d44701b0b6945da0299680 HEAD -- '*.php')
           test "${#files[@]}" -gt 0
-          vendor/bin/pint --test "${files[@]}"
+          vendor/bin/pint --test -v "${files[@]}"
 
       - name: Verify runtime API route inventory
         id: routes

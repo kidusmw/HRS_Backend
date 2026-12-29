@@ -1,11 +1,12 @@
 <?php
 
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
+
 // Disposable CI only. Never accept arbitrary database endpoints or credentials.
 require __DIR__.'/../../vendor/autoload.php';
 $app = require __DIR__.'/../../bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-
-use Illuminate\Support\Facades\DB;
+$app->make(Kernel::class)->bootstrap();
 
 function verifyProbe(bool $condition, string $message): void
 {
