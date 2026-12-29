@@ -1,0 +1,78 @@
+name: DB02 actual Neon connection qualification
+
+on:
+  push:
+    branches: ['qualification/db02-laravel-pgsql']
+    paths:
+      - '.github/workflows/db02-neon-connections.yml'
+      - 'tests/Support/db02-neon-connections.php'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  neon:
+    name: Neon direct and pooled verify-full TLS
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_URL: http://localhost
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: hrs_db02_ci
+      DB_USERNAME: hrs_db02_ci
+      DB_URL: ""
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      FILESYSTEM_DISK: local
+      MEDIA_DISK: public
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, dom, curl, zip, intl, bcmath, pdo_pgsql
+          coverage: none
+          tools: composer:v2
+      - name: Prepare isolated app
+        run: |
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          mkdir -p storage/framework/{cache,sessions,views} bootstrap/cache build/db02-neon
+          printf 'APP_ENV=testing\n' > .env
+          printf 'APP_ENV=testing\n' > .env.testing
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Qualify actual Neon endpoints
+        env:
+          STAYFINDER_DB02_E_URL: ${{ secrets.STAYFINDER_DB02_E_URL }}
+          PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
+          PGCHANNELBINDING: require
+        run: |
+          set -euo pipefail
+          exec > >(tee build/db02-neon/transcript.txt) 2>&1
+          echo "DB02-E Neon commit=$(git rev-parse HEAD)"
+          if [[ -z "$STAYFINDER_DB02_E_URL" ]]; then
+            echo "BLOCKED: configure isolated STAYFINDER_DB02_E_URL repository secret"
+            exit 1
+          fi
+          php artisan config:clear
+          php tests/Support/db02-neon-connections.php direct
+          php tests/Support/db02-neon-connections.php pooled
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Unrelated DB02 test CA' -keyout "$scratch/key.pem" -out "$scratch/ca.pem" 2>/dev/null
+          PGSSLROOTCERT="$scratch/ca.pem" php tests/Support/db02-neon-connections.php wrong-ca
+      - name: Retain sanitized evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db02-neon-connection-evidence
+          path: build/db02-neon
+          if-no-files-found: error
+          retention-days: 14
