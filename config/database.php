@@ -2,6 +2,8 @@
 
 use Illuminate\Support\Str;
 
+$transactionPool = env('DB_PGSQL_TRANSACTION_POOL', false);
+
 return [
 
     /*
@@ -94,7 +96,12 @@ return [
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
-            'search_path' => 'public',
+            // Transaction pools cannot preserve a session SET. On PHP 8.3 use
+            // libpq parameter binding without SQL DEALLOCATE of a client name.
+            'search_path' => $transactionPool ? null : 'public',
+            'options' => $transactionPool && extension_loaded('pdo_pgsql')
+                ? [PDO::PGSQL_ATTR_DISABLE_PREPARES => true, PDO::ATTR_EMULATE_PREPARES => false]
+                : [],
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 

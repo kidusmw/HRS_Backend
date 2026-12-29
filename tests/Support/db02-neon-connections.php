@@ -119,6 +119,9 @@ try {
     $identity = $connection->selectOne('SELECT current_database() AS db, current_user AS usr, pg_backend_pid() AS pid, current_setting(\'server_version_num\') AS version');
     requireProbe($identity->db === 'stayfinder_qualification' && $identity->usr === 'stayfinder_db02_e_ci' && (int) $identity->version >= 160000 && (int) $identity->version < 170000, 'identity mismatch');
     requireProbe($pdo->getAttribute(PDO::ATTR_EMULATE_PREPARES) === false, 'native prepares not configured');
+    $isPool = $host === $pooled;
+    requireProbe($pdo->getAttribute(PDO::PGSQL_ATTR_DISABLE_PREPARES) === $isPool, 'unexpected statement naming mode');
+    requireProbe(isset($cfg['search_path']) !== $isPool, 'unexpected session configuration');
     $pass(['backend_pid' => (int) $identity->pid, 'server_version_num' => (int) $identity->version]);
     $begin('privileges');
     $privileges = $connection->selectOne("SELECT has_schema_privilege(current_user,'db02_e_qualification','USAGE') AS allowed, has_schema_privilege(current_user,'db02_e_qualification','CREATE') AS can_create, has_schema_privilege(current_user,'db00_r04','USAGE') AS old_schema, pg_has_role(current_user,'neon_superuser','MEMBER') AS admin");
@@ -163,53 +166,37 @@ try {
 
             return $result === ['1'];
         };
-        // Fresh PDO, no Laravel connector or SET. Isolate execution, cursor close
-        // and destruction with simple-query sentinels that create no PDOStatement.
+        // Independent raw handle, no Laravel connector or session SET.
         $newPdo = static fn () => new PDO(
             "pgsql:host={$host};port=5432;dbname=stayfinder_qualification;sslmode=verify-full",
             rawurldecode($parts['user']),
             rawurldecode($parts['pass']),
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]
+            [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_EMULATE_PREPARES => false,
+                PDO::PGSQL_ATTR_DISABLE_PREPARES => $isPool,
+            ]
         );
-        foreach (['release', 'explicit'] as $lifecycle) {
-            $raw = null;
-            try {
-                $begin('fresh_'.$lifecycle);
-                $raw = $newPdo();
-                $pass(['php' => PHP_VERSION, 'libpq' => $raw->getAttribute(PDO::ATTR_CLIENT_VERSION),
-                    'disable_prepares' => $raw->getAttribute(PDO::PGSQL_ATTR_DISABLE_PREPARES)]);
-                $begin('execute_'.$lifecycle);
-                $raw->beginTransaction();
-                // PHP 8.3 names the first prepared statement on this handle pdo_stmt_00000001.
-                $probe = $raw->prepare("SELECT CAST(? AS int), EXISTS (SELECT FROM pg_prepared_statements WHERE name='pdo_stmt_00000001' AND statement=current_query())");
-                $probe->execute([42]);
-                $row = $probe->fetch(PDO::FETCH_NUM);
-                requireProbe($row[0] === 42, 'parameter round trip failed');
-                $probe->closeCursor();
-                $raw->exec('SELECT 1');
-                $pass(['client_name_visible' => $row[1]]);
-                if ($lifecycle === 'explicit') {
-                    // Surface the result of the same SQL that PHP 8.3 discards
-                    // in pgsql_stmt_dtor. Never target other clients' names.
-                    $begin('explicit_deallocate');
-                    $raw->exec('DEALLOCATE pdo_stmt_00000001');
-                    $pass();
-                } else {
-                    $begin('after_release');
-                    unset($probe);
-                    $raw->exec('SELECT 1');
-                    $pass();
-                }
-            } catch (Throwable $exception) {
-                $failure ??= $exception;
-                probeEvent($mode, $stage, 'fail', probeFailure($exception));
-            } finally {
-                if ($raw?->inTransaction()) {
-                    $raw->rollBack();
-                }
-                unset($probe, $raw);
-            }
+        $begin('statement_lifecycle');
+        $raw = $newPdo();
+        requireProbe($raw->getAttribute(PDO::ATTR_EMULATE_PREPARES) === false
+            && $raw->getAttribute(PDO::PGSQL_ATTR_DISABLE_PREPARES) === $isPool, 'unexpected raw PDO mode');
+        $raw->beginTransaction();
+        try {
+            $probe = $raw->prepare('SELECT CAST(? AS int)');
+            $probe->execute([42]);
+            requireProbe($probe->fetchColumn() === 42, 'parameter round trip failed');
+            $probe->closeCursor();
+            $raw->exec('SELECT 1');
+            // The next simple query exposed 25P02 after PHP 8.3 released a named statement.
+            unset($probe);
+            $raw->exec('SELECT 1');
+            $pass(['php' => PHP_VERSION, 'libpq' => $raw->getAttribute(PDO::ATTR_CLIENT_VERSION),
+                'disable_prepares' => $raw->getAttribute(PDO::PGSQL_ATTR_DISABLE_PREPARES)]);
+        } finally {
+            $raw->rollBack();
         }
+        unset($raw);
         foreach (['laravel', 'pdo', 'psql'] as $writer) {
             $probeKey = $key.'-'.$writer;
             $txid = null;
@@ -257,16 +244,10 @@ try {
                 $begin('post_commit_'.$writer);
                 $directVisible = $witness($direct, $probeKey);
                 $pooledVisible = $witness($pooled, $probeKey);
-                $transactionStatus = 'unavailable';
-                if (is_string($txid) && ctype_digit($txid)) {
-                    try {
-                        $status = $psql($direct, "SELECT pg_xact_status('$txid'::xid8);");
-                        $transactionStatus = in_array($status[0] ?? '', ['committed', 'aborted', 'in progress'], true) ? $status[0] : 'unknown';
-                    } catch (Throwable) {
-                        // Diagnostic only: lack of xid status is not proof of rollback.
-                    }
-                }
-                $matched = $inside === true && $directVisible && $pooledVisible
+                requireProbe(is_string($txid) && ctype_digit($txid), 'missing transaction id');
+                $status = $psql($direct, "SELECT pg_xact_status('$txid'::xid8);");
+                $transactionStatus = in_array($status[0] ?? '', ['committed', 'aborted', 'in progress'], true) ? $status[0] : 'unknown';
+                $matched = $inside === true && $directVisible && $pooledVisible && $transactionStatus === 'committed'
                     && ($writer !== 'laravel' || $affected === 1)
                     && ($writer !== 'pdo' || ($returned === true && $affected === 1))
                     && ($writer !== 'psql' || $returned === true);
@@ -293,6 +274,13 @@ try {
         if ($failure !== null) {
             exit(1);
         }
+        if ($isPool) {
+            $begin('zero_residual_fixtures');
+            foreach ([$direct, $pooled] as $endpoint) {
+                requireProbe($psql($endpoint, 'SELECT count(*) FROM db02_e_qualification.connection_probe;') === ['0'], 'residual qualification fixtures');
+            }
+            $pass(['residual_rows' => 0]);
+        }
         echo 'PASS Neon '.$mode.': independent write persistence and cleanup'.PHP_EOL;
         exit(0);
     }
@@ -303,7 +291,7 @@ try {
         if (str_ends_with($mode, '-compare')) {
             // Independent direct witness: same restricted role, known direct host, verified TLS.
             $directUrl = 'postgresql://'.$parts['user'].':'.$parts['pass'].'@'.$direct.':5432/stayfinder_qualification?sslmode=verify-full';
-            config(['database.connections.db02_witness' => array_replace(config('database.connections.pgsql'), ['url' => $directUrl])]);
+            config(['database.connections.db02_witness' => array_replace(config('database.connections.pgsql'), ['url' => $directUrl, 'options' => [], 'search_path' => 'public'])]);
             $witness = DB::connection('db02_witness');
             $witnessConfig = $witness->getConfig();
             requireProbe($witnessConfig['host'] === $direct && $witnessConfig['database'] === 'stayfinder_qualification'
@@ -417,7 +405,8 @@ try {
             try {
                 $connection->transaction(function () use ($connection, $key, $table, $begin, $pass, $sentinel) {
                     $begin('rollback_update');
-                    $connection->table($table)->where('probe_key', $key)->update(['probe_value' => 'rollback']);
+                    $updated = $connection->table($table)->where('probe_key', $key)->update(['probe_value' => 'rollback']);
+                    requireProbe($updated === 1 && $connection->table($table)->where('probe_key', $key)->value('probe_value') === 'rollback', 'rollback fixture not updated');
                     $pass();
                     $begin('rollback_unwind');
                     throw $sentinel;
@@ -430,10 +419,12 @@ try {
             }
             $pass();
             $begin('disconnect');
+            unset($statement);
             $connection->disconnect();
             $pass();
             $begin('reconnect_read');
             requireProbe($connection->table($table)->where('probe_key', $key)->value('probe_value') === 'committed', 'reconnect or rollback failed');
+            requireProbe($connection->getPdo() !== $pdo, 'reconnect reused previous PDO');
             $pass();
         }
     } catch (Throwable $exception) {
