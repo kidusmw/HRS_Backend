@@ -20,7 +20,6 @@ return [
     'allowed_methods' => ['*'],
 
     'allowed_origins' => [
-        'https://hrs-frontend.onrender.com',
         'http://localhost:5173',
         'http://localhost:5174',
     ],
