@@ -1,0 +1,56 @@
+name: DB04 PostgreSQL physical design qualification
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/db04-physical-design.yml'
+      - 'docs/database/db04/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  identity_catalog:
+    name: DB04-A PostgreSQL 16 identity and catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16.16
+        env:
+          POSTGRES_DB: hrs_db04_ci
+          POSTGRES_USER: hrs_db04_ci
+          POSTGRES_PASSWORD: ci-only-disposable
+        options: >-
+          --health-cmd="pg_isready -U hrs_db04_ci -d hrs_db04_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Qualify isolated DDL and constraints
+        env:
+          DB04_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$DB04_CONTAINER"
+          mkdir -p build/db04
+          test "$(docker inspect --format '{{.Config.Image}}' "$DB04_CONTAINER")" = 'postgres:16.16'
+          docker exec "$DB04_CONTAINER" mkdir -p /tmp/db04
+          docker cp docs/database/db04/01-identity-catalog.sql "$DB04_CONTAINER:/tmp/db04/01-identity-catalog.sql"
+          docker cp docs/database/db04/01-identity-catalog-probes.sql "$DB04_CONTAINER:/tmp/db04/01-identity-catalog-probes.sql"
+          docker exec "$DB04_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U hrs_db04_ci -d hrs_db04_ci -f /tmp/db04/01-identity-catalog-probes.sql 2>&1 | tee build/db04/identity-catalog.log
+          grep -q DB04_A_PASS build/db04/identity-catalog.log
+          test "$(grep -c 'NOTICE:  PASS negative' build/db04/identity-catalog.log)" -eq 29
+          test "$(grep -c 'NOTICE:  PASS positive' build/db04/identity-catalog.log)" -eq 3
+      - name: Retain qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db04-a-identity-catalog
+          path: build/db04
+          if-no-files-found: error
+          retention-days: 14
