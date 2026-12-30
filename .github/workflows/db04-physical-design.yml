@@ -99,3 +99,57 @@ jobs:
           path: build/db04
           if-no-files-found: error
           retention-days: 14
+
+  reservation_concurrency:
+    name: DB04-B independent-session races and expiry
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16.16
+        env:
+          POSTGRES_DB: hrs_db04_ci
+          POSTGRES_USER: hrs_db04_ci
+          POSTGRES_PASSWORD: ci-only-disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hrs_db04_ci -d hrs_db04_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'psycopg[binary]==3.2.13'
+      - name: Prepare exact disposable A/B schema
+        env:
+          DB04_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$DB04_CONTAINER"
+          test "$(docker inspect --format '{{.Config.Image}}' "$DB04_CONTAINER")" = 'postgres:16.16'
+          mkdir -p build/db04
+          docker exec "$DB04_CONTAINER" mkdir -p /tmp/db04
+          for file in 01-identity-catalog.sql 01-identity-catalog-probes.sql 02-reservation-inventory.sql 02-reservation-inventory-probes.sql; do
+            docker cp "docs/database/db04/$file" "$DB04_CONTAINER:/tmp/db04/$file"
+          done
+          docker exec "$DB04_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U hrs_db04_ci -d hrs_db04_ci -f /tmp/db04/02-reservation-inventory-probes.sql 2>&1 | tee build/db04/race-setup.log
+          grep -q '^ DB04_B_PASS' build/db04/race-setup.log
+      - name: Run independent-session and clock probes
+        run: |
+          set -euo pipefail
+          python docs/database/db04/02-reservation-races.py | tee build/db04/races.log
+          grep -q '^DB04_B_RACES_PASS 11/11$' build/db04/races.log
+      - name: Retain evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db04-b-concurrency
+          path: build/db04
+          if-no-files-found: error
+          retention-days: 14
