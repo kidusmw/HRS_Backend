@@ -1,6 +1,6 @@
 # DB03 — Logical data model and legacy mapping
 
-**Status:** Working draft, A source inventory and B logical dictionary prepared; C–F pending; not approved. **Date:** 2026-12-30.
+**Status:** Working draft, A–D documents prepared; C timing decision open; E–F pending; not approved. **Date:** 2026-12-30.
 
 ## Baseline and boundaries
 
@@ -12,7 +12,7 @@
 
 ## A. Historical kickoff inventory (superseded by complete source register)
 
-See [DB03-A legacy inventory](DB-03-A-LEGACY-INVENTORY.md) for 38/38 migration bodies, 17/17 models, 8/8 fixtures and route declarations; 26 source tables including migrations bookkeeping, 207 source-reconstructed columns, matching DB02's reported count. Detailed indirect-writer and field-transform traceability proceeds in B–E. See [DB03-B identity, tenant and catalog dictionary](DB-03-B-IDENTITY-TENANT-CATALOG.md) for the proposed logical contracts and ERD. These are draft design documents, not implementation or independent acceptance.
+See [DB03-A legacy inventory](DB-03-A-LEGACY-INVENTORY.md) for 38/38 migration bodies, 17/17 models, 8/8 fixtures and route declarations; 26 source tables including migrations bookkeeping, 207 source-reconstructed columns, matching DB02's reported count. Detailed indirect-writer and field-transform traceability proceeds in B–E. See [DB03-B identity, tenant and catalog dictionary](DB-03-B-IDENTITY-TENANT-CATALOG.md) for the proposed logical contracts and ERD. See [DB03-C reservations and allocation](DB-03-C-RESERVATION-INVENTORY.md) and [DB03-D financial evidence and recovery](DB-03-D-FINANCIAL-RECOVERY.md) for the core dictionaries, lifecycle and qualification matrices. These are draft design documents, not implementation or independent acceptance.
 
 The pinned Git tree contains 38 migration files. Twelve migration bodies inspected for initial mapping below; this is not the final effective catalog and does not substitute for full migration replay or application-writer inventory. Remaining migration bodies, all model relationships, routes, services and test evidence require mapping before DB03 completion.
 
@@ -46,10 +46,10 @@ Observed historical room-status migration uses planned checkout to infer occupan
 
 ## C. Mandatory review carry-forward
 
-- RC4-R01 (Medium): open. Define authoritative hold start relative to durable allocation and response. A timestamp evaluated before a blocked commit is not a commit timestamp. An immutable deadline must be recoverable on retries, with no blind extension or double allocation. Qualify delayed commit, delayed response, lost response, simultaneous expiry/acceptance, and crash/replay. Do not silently shorten the approved customer interval. Resolve precise model before physical design; if policy wording cannot be satisfied without a new semantic choice, seek bounded owner decision.
+- RC4-R01 (Medium): open for bounded owner decision. Neon documents track_commit_timestamp unsupported; exact allocation commit instant not available through that primitive. C proposes durable exclusive preparation followed by locked post-commit activation, immutable 15-minute deadline, bounded abandonment and no provider I/O before activation. Start is at/after observed allocation commit, not literal commit instant or response receipt; delayed response returns remaining time and never resets deadline. Owner decision and subsequent physical/behavioral qualification required; no policy change assumed.
 - RC4-R02 (Low): correct traceability here: DBI10 structural cross-hotel FK evidence is limited to DB00 prototype; DB02 only qualified compatibility, not full tenant authorization/guest separation. DB03 defines logical constraints, DB04 physical constraints, DB05 implements commands and DB06 qualifies cross-tenant and guest isolation. No closure claim.
 - DB01-F01: architecture closed; unresolved external refund observation counterexample remains a mandatory implementation gate. DB01-F02: architecture closed; blocked-deadline after capture lock regression remains mandatory. Carry 19 inherited regressions forward without suppression; CP checkpoint holds unchanged.
 
 ## D. Current disposition
 
-A source inventory and B initial logical design delivered. Full command-level traceability, migration field transforms and consolidated review remain pending. RC4-R02 traceability correction recorded; RC4-R01 open for C. Post-merge stabilization 52718642319 completed: 659/3998, cached config 6/30, migrations 38/38; mutation/style/routes passed, regression 19 failed/4 passed/73 assertions, all 19 failure records identical to RC4 after removing log timestamps. No DDL or code changes, new product policy, provider access, or independent approval.
+A–D draft deliverables recorded. C timing interpretation awaits owner decision; D specifies F01/F02 regressions and exact financial evidence/recovery gates, not implementation. E/F, full command-level traceability, migration field transforms and consolidated review remain pending. RC4-R02 traceability correction recorded. Post-merge stabilization 52718642319 completed: 659/3998, cached config 6/30, migrations 38/38; mutation/style/routes passed, regression 19 failed/4 passed/73 assertions, all 19 failure records identical to RC4 after removing log timestamps. No DDL or code changes, new product policy, provider access, or independent approval.
