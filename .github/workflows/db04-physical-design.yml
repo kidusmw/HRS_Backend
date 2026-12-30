@@ -54,3 +54,48 @@ jobs:
           path: build/db04
           if-no-files-found: error
           retention-days: 14
+
+  reservation_inventory:
+    name: DB04-B PostgreSQL 16 reservation and inventory
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: postgres:16.16
+        env:
+          POSTGRES_DB: hrs_db04_ci
+          POSTGRES_USER: hrs_db04_ci
+          POSTGRES_PASSWORD: ci-only-disposable
+        options: >-
+          --health-cmd="pg_isready -U hrs_db04_ci -d hrs_db04_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Qualify reservation constraints
+        env:
+          DB04_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$DB04_CONTAINER"
+          mkdir -p build/db04
+          test "$(docker inspect --format '{{.Config.Image}}' "$DB04_CONTAINER")" = 'postgres:16.16'
+          docker exec "$DB04_CONTAINER" mkdir -p /tmp/db04
+          for file in 01-identity-catalog.sql 01-identity-catalog-probes.sql 02-reservation-inventory.sql 02-reservation-inventory-probes.sql; do
+            docker cp "docs/database/db04/$file" "$DB04_CONTAINER:/tmp/db04/$file"
+          done
+          docker exec "$DB04_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U hrs_db04_ci -d hrs_db04_ci -f /tmp/db04/02-reservation-inventory-probes.sql 2>&1 | tee build/db04/reservation-inventory.log
+          grep -q '^ DB04_B_PASS' build/db04/reservation-inventory.log
+          test "$(grep -c 'NOTICE:  PASS negative B ' build/db04/reservation-inventory.log)" -eq 25
+          test "$(grep -c 'NOTICE:  PASS B positive' build/db04/reservation-inventory.log)" -eq 4
+      - name: Retain evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db04-b-reservation-inventory
+          path: build/db04
+          if-no-files-found: error
+          retention-days: 14
