@@ -1,6 +1,6 @@
 # DB03 — Logical data model and legacy mapping
 
-**Status:** Working draft, initial inventory; not approved. **Date:** 2026-12-30.
+**Status:** Working draft, A source inventory and B logical dictionary prepared; C–F pending; not approved. **Date:** 2026-12-30.
 
 ## Baseline and boundaries
 
@@ -10,7 +10,9 @@
 - Demo only, synthetic data, test-mode Chapa, free-tier target. No application edits, SQL DDL, database access, provisioning, provider calls, destructive cleanup or deployment in DB03.
 - DBI01–DBI10 and D01–D07 are controlling. Physical types, indexes, privileges, SQL triggers and rollout scripts belong to DB04 onward.
 
-## A. Initial source inventory (partial)
+## A. Historical kickoff inventory (superseded by complete source register)
+
+See [DB03-A legacy inventory](DB-03-A-LEGACY-INVENTORY.md) for 38/38 migration bodies, 17/17 models, 8/8 fixtures and route declarations; 26 source tables including migrations bookkeeping, 207 source-reconstructed columns, matching DB02's reported count. Detailed indirect-writer and field-transform traceability proceeds in B–E. See [DB03-B identity, tenant and catalog dictionary](DB-03-B-IDENTITY-TENANT-CATALOG.md) for the proposed logical contracts and ERD. These are draft design documents, not implementation or independent acceptance.
 
 The pinned Git tree contains 38 migration files. Twelve migration bodies inspected for initial mapping below; this is not the final effective catalog and does not substitute for full migration replay or application-writer inventory. Remaining migration bodies, all model relationships, routes, services and test evidence require mapping before DB03 completion.
 
@@ -50,4 +52,4 @@ Observed historical room-status migration uses planned checkout to infer occupan
 
 ## D. Current disposition
 
-Initial inventory started. Complete DB03-A before claiming logical model coverage. No DDL or code changes, no new product policy or provider access. Post-merge stabilization run 52718642319 was in progress at kickoff; do not report it as passed until verified.
+A source inventory and B initial logical design delivered. Full command-level traceability, migration field transforms and consolidated review remain pending. RC4-R02 traceability correction recorded; RC4-R01 open for C. Post-merge stabilization 52718642319 completed: 659/3998, cached config 6/30, migrations 38/38; mutation/style/routes passed, regression 19 failed/4 passed/73 assertions, all 19 failure records identical to RC4 after removing log timestamps. No DDL or code changes, new product policy, provider access, or independent approval.
